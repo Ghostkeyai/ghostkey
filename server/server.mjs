@@ -72,6 +72,8 @@ r.get('/api/receipt/:id', async (req, res, p) => {
 r.get('/api/changelog', async () => { try { return JSON.parse(await readFile(join(ROOT, 'server', 'changelog.json'), 'utf8')); } catch { return []; } });
 r.get('/api/proof', async () => proofData());
 r.get('/api/build', async () => BUILD);
+// Potret kelulusan $GHOST (blok graduasi), dibuat tools/graduation/snapshot.mjs dari data rantai
+r.get('/api/graduation', async () => { try { return JSON.parse(await readFile(join(ROOT, 'server', 'graduation.json'), 'utf8')); } catch { return { count: 0, holders: [] }; } });
 
 // Inspector publik: tunjukkan persis badan yang AKAN dikirim ke OpenRouter. Tanpa login, gratis, tidak memanggil model.
 r.post('/api/inspect', async (req) => {
@@ -446,7 +448,7 @@ function sendHtml(res, status, html) {
 // ---------- Berkas statis ----------
 const WEB = join(ROOT, 'web');
 const PAGES = { '/': 'index.html', '/app': 'app.html', '/account': 'account.html', '/models': 'models.html',
-  '/token': 'token.html', '/privacy': 'privacy.html', '/docs': 'docs.html', '/roadmap': 'roadmap.html' };
+  '/token': 'token.html', '/privacy': 'privacy.html', '/docs': 'docs.html', '/roadmap': 'roadmap.html', '/graduation': 'graduation.html' };
 const ROOT_FILES = new Set(['/llms.txt', '/robots.txt', '/sitemap.xml', '/favicon.ico', '/favicon.svg', '/site.webmanifest']);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
@@ -492,7 +494,7 @@ async function serveStatic(req, res, path, status = 200) {
 }
 
 // CORS: rute publik tanpa cookie boleh dipanggil dari situs lain (verifikasi, klien API)
-const PUBLIC_CORS = /^\/(v1\/|api\/(models|stats|proof|build|ledger|holder|inspect|config)(\/|$))/;
+const PUBLIC_CORS = /^\/(v1\/|api\/(models|stats|proof|build|graduation|ledger|holder|inspect|config)(\/|$))/;
 
 // ---------- Server ----------
 export const server = http.createServer(async (req, res) => {

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class of 4.2 ETH · GHOSTKEY</title>
+<meta name="description" content="$GHOST graduated from the Pons curve at 21:14:09 UTC on Nov 28, 2026. Every wallet that was holding gets a diploma, read from the chain.">
+<meta name="theme-color" content="#121413">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/chrome.css">
+<link rel="stylesheet" href="/css/pages.css">
+<meta property="og:title" content="Class of 4.2 ETH · GHOSTKEY">
+<meta property="og:description" content="Every wallet holding $GHOST when the curve closed gets a diploma, read from the chain.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/img/graduation.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="/img/graduation.jpg">
+<style>
+  /* Halaman kelulusan: hero bergambar, pencari ijazah, kanvas ijazah, daftar kelas */
+  .gd-hero { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .gd-hero .art { position: absolute; inset: 0; background: url('/img/graduation.jpg') right center / cover no-repeat; }
+  .gd-hero .art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #101211 0%, #101211e6 34%, #10121166 62%, #10121100 100%); }
+  .gd-hero .wrap { position: relative; padding: 88px 0 80px; }
+  .gd-hero .h1 { margin: 18px 0 0; max-width: 9em; }
+  .gd-hero .lead { margin-top: 20px; max-width: 30em; color: #c4ccc8; }
+  .gd-facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 28px; font: 400 13px/1.5 var(--font-mono); color: var(--dim); }
+  .gd-facts b { color: var(--ink); font-weight: 400; }
+  .gd-find { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; max-width: 760px; }
+  .gd-find input { min-width: 0; height: 48px; padding: 0 14px; background: var(--bg-2); border: 1px solid var(--line-2); color: var(--ink); font: 400 14px var(--font-mono); }
+  .gd-find input:focus { outline: none; border-color: var(--mint); }
+  .gd-msg { margin-top: 14px; color: var(--dim); min-height: 1.6em; }
+  .gd-msg.bad { color: var(--gold); }
+  .gd-out { margin-top: 24px; display: none; }
+  .gd-out.on { display: block; }
+  .gd-out canvas { display: block; width: 100%; max-width: 1100px; height: auto; border: 1px solid var(--line-2); background: #101211; }
+  .gd-act { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .gd-note { margin-top: 10px; font-size: 14px; color: var(--faint); }
+  .gd-chart { border: 1px solid var(--line); background: var(--bg-2); padding: 18px 18px 8px; }
+  .gd-chart svg { display: block; width: 100%; height: auto; }
+  .gd-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .gd-table th, .gd-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .gd-table thead th { font: 400 11px/1 var(--font-pixel); text-transform: uppercase; letter-spacing: .05em; color: var(--dim); }
+  .gd-table td.n { text-align: right; font-family: var(--font-mono); }
+  .gd-table tr.me td { background: #9ff0c814; }
+  .gd-table a { color: var(--ink); text-decoration: none; font-family: var(--font-mono); }
+  .gd-table a:hover { color: var(--mint); }
+  .gd-scroll { overflow-x: auto; border: 1px solid var(--line); max-height: 560px; overflow-y: auto; }
+  .gd-more { margin-top: 12px; }
+  @media (max-width: 640px) {
+    .gd-hero .wrap { padding: 56px 0 48px; }
+    .gd-hero .art::after { background: linear-gradient(180deg, #101211cc 0%, #101211ee 60%, #101211 100%); }
+    .gd-find { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header id="nav"></header>
+<main>
+  <section class="gd-hero">
+    <div class="art" aria-hidden="true"></div>
+    <div class="wrap">
+      <span class="kicker">Graduation · Nov 28, 2026</span>
+      <h1 class="h1">Class of <span class="px">4.2 ETH.</span></h1>
+      <p class="lead">$GHOST left the Pons curve and moved to a Uniswap V4 pool. <span id="count-line">Every wallet that was holding</span> gets a diploma, read from the chain.</p>
+      <div class="gd-facts" id="facts"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="diploma">
+    <div class="wrap">
+      <div class="sec-h"><div><h2>Get your diploma</h2><p>Paste a wallet or connect one. Connecting only reads your address: no signature, no transaction.</p></div></div>
+      <form class="gd-find" id="find" autocomplete="off">
+        <input id="addr" name="addr" placeholder="0x… wallet address" spellcheck="false" aria-label="Wallet address">
+        <button class="btn" type="submit">Show diploma</button>
+        <button class="btn ghost" type="button" id="connect">Connect wallet</button>
+      </form>
+      <p class="gd-msg" id="msg" role="status"></p>
+      <div class="gd-out" id="out">
+        <canvas id="cv" width="1600" height="900" aria-label="Your GHOSTKEY diploma"></canvas>
+        <div class="gd-act">
+          <button class="btn" type="button" id="dl">Download PNG</button>
+          <a class="btn ghost" id="share" target="_blank" rel="noopener">Post on X</a>
+        </div>
+        <p class="gd-note">X does not take images from a link. Download the PNG first, then attach it to the post.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="curve">
+    <div class="wrap">
+      <div class="sec-h"><div><h2>The last five hours on the curve</h2><p>Read from the Pons curve contract once a minute, 16:08 to 21:14 UTC. It dipped to 70% twice before it closed.</p></div></div>
+      <div class="gd-chart" id="chart"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="class">
+    <div class="wrap">
+      <div class="sec-h"><div><h2>The class</h2><p id="class-sub">Every wallet holding at least 1 $GHOST at the graduation block, by balance.</p></div><span class="meta"><a class="link" href="/api/graduation" target="_blank" rel="noopener">/api/graduation</a></span></div>
+      <div class="gd-scroll"><table class="gd-table"><thead><tr><th scope="col">No.</th><th scope="col">Wallet</th><th scope="col" style="text-align:right">$GHOST held</th><th scope="col">First $GHOST</th></tr></thead><tbody id="rows"><tr><td colspan="4">Loading</td></tr></tbody></table></div>
+    </div>
+  </section>
+
+  <section class="sec" id="how">
+    <div class="wrap">
+      <div class="sec-h"><div><h2>How the list was made</h2></div></div>
+      <ul class="limits">
+        <li><span><b>One block.</b> Balances are read with <code>balanceOf</code> at block 125,296,994, the block of the graduation transaction.</span></li>
+        <li><span><b>First $GHOST</b> is the first Transfer event that sent $GHOST to that wallet.</span></li>
+        <li><span><b>Left out:</b> contracts (the Pons curve, the Pons and Uniswap contracts) and wallets holding less than 1 $GHOST.</span></li>
+        <li><span><b>Rerun it yourself:</b> <a class="link" id="script-link" href="https://github.com/Ghostkeyai/ghostkey/blob/main/tools/graduation/snapshot.mjs" target="_blank" rel="noopener">tools/graduation/snapshot.mjs</a> rebuilds the same list from the chain.</span></li>
+        <li><span><b>A diploma is a picture, not a token.</b> It gives no rights and has no value. It is a thank-you.</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="/js/graduation.js"></script>
+</body>
+</html>

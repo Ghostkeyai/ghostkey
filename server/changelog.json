@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-28-graduation",
+    "date": "2026-11-28",
+    "title": "Graduated: a diploma for the class of 4.2 ETH",
+    "what": "$GHOST left the Pons curve at 21:14:09 UTC, block 125,296,994, and moved to a Uniswap V4 pool. Every wallet holding at least 1 $GHOST at that block, 135 in all, gets a diploma: paste the wallet or connect it (no signature) and download it. Balances are read at the graduation block, and the snapshot script rebuilds the same list from the chain.",
+    "link": "https://ghostkeyai.com/graduation",
+    "cta": "Find your diploma"
+  },
+  {
     "id": "2026-11-29-build-hash",
     "date": "2026-11-29",
     "title": "Check the live server against the public repo",
