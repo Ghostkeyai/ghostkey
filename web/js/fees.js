@@ -85,7 +85,7 @@ function full(d) {
   if (!d.token) return '<p class="hint">Creator fees appear here once $GHOST is live.</p>';
   const lastTx = c.last?.claimTx;
   return `${clockHtml(d)}<div class="fz-cells">
-      <div><span class="label">In the Pons curve</span><b class="num">${p ? ETH(p.inCurveWei) : '—'}</b><small>${p ? $usd(Number(BigInt(p.inCurveWei)) / 1e18 * (d.ethUsd || 0)) : 'chain unavailable'}</small>
+      <div><span class="label">Pons curve (closed Nov 28)</span><b class="num">${p ? ETH(p.inCurveWei) : '—'}</b><small>${p ? $usd(Number(BigInt(p.inCurveWei)) / 1e18 * (d.ethUsd || 0)) : 'chain unavailable'}</small>
         ${d.curve ? `<a class="proof-link" href="${addrUrl(d.curve)}" target="_blank" rel="noopener">Curve contract</a>` : ''}</div>
       <div><span class="label">Ready in escrow</span><b class="num">${p ? ETH(p.inEscrowWei) : '—'}</b><small>${p && p.inEscrowWei != null ? $usd(Number(BigInt(p.inEscrowWei)) / 1e18 * (d.ethUsd || 0)) : ''}</small>
         ${d.feeWallet ? `<a class="proof-link" href="${addrUrl(d.feeWallet)}" target="_blank" rel="noopener">Fee wallet</a>` : ''}</div>
@@ -94,7 +94,7 @@ function full(d) {
     </div>
     ${p ? bar(p.holdersWei, p.teamWei, p.holdersUsd, p.teamUsd, `Waiting now (${ETH(p.totalWei)}) — split at the next claim`) : ''}
     ${c.count ? bar(c.holdersWei, c.teamWei, c.holdersUsd, c.teamUsd, 'Already claimed and sent') : ''}
-    <p class="hint fz-note">Pons moves fees from the curve to escrow on its own schedule. Our server claims escrow at minute :${String(d.harvestMinute ?? 50).padStart(2, '0')} every hour and sends 25% to the Ghost Credit pool and 75% to the team wallet, each as its own transaction. Read live from Robinhood Chain · updated ${ago(d.updatedAt)} · <a class="link" href="/api/fees" target="_blank" rel="noopener">/api/fees</a></p>`;
+    <p class="hint fz-note">Pons collects the fees (on the curve until Nov 28, through its Uniswap V4 hook since graduation) and moves them to escrow. Our server claims escrow at minute :${String(d.harvestMinute ?? 50).padStart(2, '0')} every hour and sends 25% to the Ghost Credit pool and 75% to the team wallet, each as its own transaction. Read live from Robinhood Chain · updated ${ago(d.updatedAt)} · <a class="link" href="/api/fees" target="_blank" rel="noopener">/api/fees</a></p>`;
 }
 
 function compact(d) {

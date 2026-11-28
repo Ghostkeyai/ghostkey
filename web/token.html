@@ -79,7 +79,7 @@
         <div>
           <span class="kicker">$GHOST · Robinhood Chain</span>
           <h1 class="h1">Hold $GHOST. <span class="px">Get AI credit every hour.</span></h1>
-          <p class="lead">Every $GHOST trade on Pons costs 3%: the 1% Pons fee plus a 2% creator tax, fixed at launch. Each hour we claim our part. 25% becomes AI credit for holders. 75% goes to the team.</p>
+          <p class="lead">Every $GHOST trade costs 3%: the 1% Pons fee plus a 2% creator tax, fixed at launch. Since graduation on Nov 28, both are taken on Uniswap V4 trades by Pons' hook. Each hour we claim our part. 25% becomes AI credit for holders. 75% goes to the team.</p>
         </div>
         <div class="head-stats">
           <div><b id="s-paid">—</b><span>Ghost Credit paid</span><a href="/api/stats" target="_blank" rel="noopener">/api/stats ↗</a></div>
@@ -97,7 +97,7 @@
 
   <section class="sec" id="fees">
     <div class="wrap">
-      <div class="sec-h"><div><h2>Creator fees, live</h2><p>What is waiting in the Pons curve and escrow right now, and what has already been split 25% to holders and 75% to the team. Read from the chain every minute.</p></div></div>
+      <div class="sec-h"><div><h2>Creator fees, live</h2><p>What is waiting in escrow right now, and what has already been split 25% to holders and 75% to the team. Read from the chain every minute.</p></div></div>
       <div id="fees-live"><p class="loading-line">Reading the chain</p></div>
     </div>
   </section>
@@ -111,7 +111,7 @@
     <div class="wrap">
       <div class="sec-h"><div><h2>How Ghost Credit works</h2><p>Four steps, every hour. Each one leaves a record you can check.</p></div></div>
       <ol class="steps">
-        <li><span data-pix="coin" data-size="20"></span><div class="n">01</div><h3>Trades pay a fee</h3><p>Every buy or sell of $GHOST on Pons pays 3%: Pons's 1% fee and a 2% creator tax. The 2% tax plus 0.7 points of the Pons fee come to our fee wallet in ETH.</p></li>
+        <li><span data-pix="coin" data-size="20"></span><div class="n">01</div><h3>Trades pay a fee</h3><p>Every buy or sell of $GHOST pays 3%: Pons's 1% fee and a 2% creator tax, taken on the Uniswap V4 pool since graduation. The 2% tax plus 0.7 points of the Pons fee come to our fee wallet in ETH.</p></li>
         <li><span data-pix="clock" data-size="20"></span><div class="n">02</div><h3>We claim it hourly</h3><p>At the end of each hour our server claims that fee. Each claim is a public transaction.</p></li>
         <li><span data-pix="ghost" data-size="20"></span><div class="n">03</div><h3>25% to holders</h3><p>The holder share is split by average balance over 4 readings: at :15, :30, :45 and :60.</p></li>
         <li><span data-pix="link" data-size="20"></span><div class="n">04</div><h3>Posted on-chain</h3><p>We publish the full list as JSON and post its Merkle root to the GhostLedger contract.</p></li>

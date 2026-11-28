@@ -424,7 +424,7 @@ async function setupKeytag() {
   const head = h.slice(0, 4), tail = h.slice(-4);
   $('#keytag').classList.add('open');
   $('#kt-teeth').innerHTML = keyTeeth(ca);
-  $('#kt-chip').innerHTML = '<i></i>Live on Pons';
+  $('#kt-chip').innerHTML = '<i></i>Live · Uniswap V4';
   const groups = [0, 1, 2, 3, 4].map((g) => h.slice(g * 8, g * 8 + 8));
   const hexHtml = groups.map((g, i) => i === 0 ? `<span><span class="m">${esc(g.slice(0, 4))}</span>${esc(g.slice(4))}</span>`
     : i === 4 ? `<span>${esc(g.slice(0, 4))}<span class="m">${esc(g.slice(4))}</span></span>` : `<span>${esc(g)}</span>`).join('');
@@ -438,6 +438,7 @@ async function setupKeytag() {
   $('#kt-line').innerHTML = `Before you buy, match the start <b>${esc(head)}</b> and the end <b>${esc(tail)}</b> with our pinned post on X.`;
   $('#kt-actions').innerHTML = `<a class="kt-buy" href="https://www.ponsfamily.com/launchpad/${lc}" target="_blank" rel="noopener">Buy on Pons<span class="ar">→</span></a>`
     + `<a class="kt-link" href="https://dexscreener.com/robinhood/${lc}" target="_blank" rel="noopener">Chart<span class="ar">↗</span></a>`
+    + `<a class="kt-link" href="/graduation">Graduated Nov 28 · diplomas<span class="ar">→</span></a>`
     + `<a class="kt-link" href="${EXPLORER}/token/${ca}" target="_blank" rel="noopener">Blockscout<span class="ar">↗</span></a>`;
 }
 

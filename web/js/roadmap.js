@@ -32,9 +32,9 @@ async function main() {
   const tok = $('#it-token');
   if (cfg.ghostToken) {
     done(tok);
-    $('#tok-line').innerHTML = `Launched with a fixed 2% creator tax. Contract: <span class="mono">${esc(cfg.ghostToken)}</span>`;
+    $('#tok-line').innerHTML = `Launched on Pons with a fixed 2% creator tax; graduated to a Uniswap V4 pool on Nov 28, 2026. Contract: <span class="mono">${esc(cfg.ghostToken)}</span>`;
     const pons = L.pons || `https://ponsfamily.com/launchpad/${cfg.ghostToken.toLowerCase()}`;
-    $('#tok-links').innerHTML = `<a class="proof-link" href="${esc(pons)}" target="_blank" rel="noopener">Pons</a><a class="proof-link" href="${tokenUrl(cfg.ghostToken)}" target="_blank" rel="noopener">Blockscout</a><button class="chip ok" type="button" id="tok-copy">Copy CA</button>`;
+    $('#tok-links').innerHTML = `<a class="proof-link" href="/graduation">Graduation</a><a class="proof-link" href="${esc(pons)}" target="_blank" rel="noopener">Pons</a><a class="proof-link" href="${tokenUrl(cfg.ghostToken)}" target="_blank" rel="noopener">Blockscout</a><button class="chip ok" type="button" id="tok-copy">Copy CA</button>`;
     $('#tok-copy').onclick = () => copy(cfg.ghostToken, 'Contract address copied');
   } else wip(tok);
 
