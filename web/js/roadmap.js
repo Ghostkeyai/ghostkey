@@ -6,7 +6,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const done = (el) => { el.classList.remove('wip'); el.classList.add('done'); $('.st', el).innerHTML = pix('check', 14); };
 const wip = (el) => { el.classList.remove('done'); el.classList.add('wip'); $('.st', el).innerHTML = ''; };
 
-const PHASES = ['shipped', 'now', 'next', 'later'];
+const PHASES = ['shipped', 'now', 'next', 'later', 'soon'];
 function counts() {
   let cur = -1;
   PHASES.forEach((ph, i) => {
@@ -14,7 +14,7 @@ function counts() {
     const items = document.querySelectorAll(`[data-phase="${ph}"] .item`);
     const d = [...items].filter((x) => x.classList.contains('done')).length;
     const t = $(`[data-count="${ph}"]`);
-    if (t) t.textContent = d ? `${d} of ${items.length} done` : `${items.length} items`;
+    if (t && items.length) t.textContent = d ? `${d} of ${items.length} done` : `${items.length} items`;
     const all = items.length > 0 && d === items.length;
     if (!all && cur < 0) cur = i;
     sec.classList.toggle('is-done', all);
@@ -33,7 +33,7 @@ function counts() {
   // hantu berdiri di fase yang sedang berjalan, garis terisi sampai situ
   const g = $('.rm-ghost'); if (g && stops[cur] && g.parentElement !== stops[cur]) stops[cur].insertBefore(g, stops[cur].children[1]);
   const route = $('#route');
-  route.style.setProperty('--fill-h', `${cur * 25 + 12.5}%`);
+  route.style.setProperty('--fill-h', `${(cur + 0.5) * (100 / PHASES.length)}%`);
   route.style.setProperty('--fill-v', `${(cur / (PHASES.length - 1)) * 100}%`);
 }
 

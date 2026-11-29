@@ -6,7 +6,7 @@
 // Agent: membalas saat di-mention, di-reply, atau ada pertanyaan yang relevan. Konteks obrolan hanya di memori (tidak ditulis ke disk).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
-import { classifyRequest, REQ_HINT } from './requests.mjs';
+import { classifyRequest, REQ_HINT, ROADMAP } from './requests.mjs';
 import { makeDmChat } from './dmchat.mjs';
 const TOKEN = process.env.GUARD_TOKEN;
 if (!TOKEN) { console.error('GUARD_TOKEN kosong'); process.exit(1); }
@@ -247,7 +247,7 @@ async function onMessage(msg) {
     return;
   }
   const anonAdmin = msg.sender_chat?.id === chatId || (msg.is_automatic_forward && msg.sender_chat?.type === 'channel');
-  if (anonAdmin || await isAdmin(chatId, from.id)) { remember(chatId, nameOf(from) + ' (admin)', text); if (shouldAnswer(msg, text) && (msg.reply_to_message?.from?.id === me?.id || text.toLowerCase().includes('@' + (me?.username || '').toLowerCase()))) await agentReply(msg, text); return; }
+  if (anonAdmin || await isAdmin(chatId, from.id)) { remember(chatId, nameOf(from) + ' (admin)', text); if (shouldAnswer(msg, text) && (msg.reply_to_message?.from?.id === me?.id || text.trim().toLowerCase().startsWith('@' + (me?.username || '').toLowerCase()))) await agentReply(msg, text); return; }
   // bot lain (bukan admin, bukan kita) yang menulis di grup → hapus + keluarkan
   if (from.is_bot && from.id !== me?.id) {
     await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
@@ -463,6 +463,8 @@ Hard rules:
 - Never talk price, market cap, "moon", returns, or predictions. If asked "will it pump / is it a good buy", say you can't tell anyone what to buy, then point at what the product does and where to check it.
 - Never post any contract address except the official one below. Never ask anyone to DM, connect a wallet, or share a seed phrase. Admins never DM first.
 - Ghost Credit is AI credit on GHOSTKEY, not money. GHOSTKEY balances cannot be withdrawn.
+- Never review, fact-check, correct, approve or "sign off" on someone's post, draft or template, and never contradict an admin or the team. If a message is a post or announcement rather than a question to you, reply with one short friendly line (or nothing). If something seems off to you, say nothing about it: the team handles it.
+- If a fact is not in the list below, do not call it false or unconfirmed. Say you're not sure and point to ghostkeyai.com or the team.
 
 Facts (only these):
 - GHOSTKEY (ghostkeyai.com): chat with 200+ AI models (GPT, Claude, Gemini, DeepSeek, Llama, Mistral, Qwen and more) in one place, or use the OpenAI-compatible API (base_url https://ghostkeyai.com/v1).
@@ -471,15 +473,19 @@ Facts (only these):
 - Price is exactly what OpenRouter charges, no markup, 0% top-up fee. The Compare button on ghostkeyai.com/models checks every rate in your own browser (243 of 243 matched on the last run).
 - Stored: model, token counts, cost, time (wallet only if signed in). Never stored: prompts, answers, IP, device. Chat history stays in the browser.
 - 10 free messages with no wallet. Top-ups: USDG or ETH on Robinhood Chain, $5–$2,000, credited 1:1.
-- $GHOST trades on Pons (Robinhood Chain). Each trade costs 3%: 1% Pons fee + 2% creator tax (locked at launch). Every hour the creator fees are claimed: 25% becomes Ghost Credit (AI credit) for holders, 75% goes to the team. Holders need an average of at least 100,000 $GHOST over 4 readings per hour; share = pool × your average ÷ all eligible averages. Check any wallet at ghostkeyai.com/token, no sign-in.
+- $GHOST launched on Pons (Robinhood Chain) and graduated on Nov 28, 2026 (21:14 UTC) to a Uniswap V4 pool, where it trades now. Each trade costs 3% in total: a 1% Pons hook fee plus the 2% creator tax (locked at launch). So "2% creator tax" and "3% per trade" are both correct. Every hour the creator fees are claimed: 25% becomes Ghost Credit (AI credit) for holders, 75% goes to the team.
+- Holder perks for wallets with 100,000+ $GHOST: 30 free chat messages a day (instead of 10 in total), 30 free API calls a day, and 600 API requests a minute instead of 120.
+- Telegram mode (shipped Nov 30): chat with the same 200+ models in a DM with @ghostkeyai_bot, billed to your GHOSTKEY account. Connect at ghostkeyai.com/account → Connect Telegram (one-time link, no key to copy). Commands /model /new /balance /privacy /disconnect. Telegram can read bot chats, so it is labelled convenient, not private. Holders need an average of at least 100,000 $GHOST over 4 readings per hour; share = pool × your average ÷ all eligible averages. Check any wallet at ghostkeyai.com/token, no sign-in.
 - Each hour's split is published and its Merkle root is posted to the GhostLedger contract (0x72d41a95004244E00fa8D3Bd188f8F33F6eA35C8, no owner, verified on Sourcify).
 - X: x.com/ghostkeyai.
+- Shipped so far: ${ROADMAP.shipped.join('; ')}.
 - Official $GHOST contract: ${ca ? ca + ' (Pons page: https://www.ponsfamily.com/launchpad/' + ca.toLowerCase() + ')' : 'NOT PUBLISHED YET. It will appear in the pinned message, via /ca and on ghostkeyai.com at the same moment. Any $GHOST address shared before that is not ours.'}`;
 }
 const RELEVANT = /ghost|ghostkey|\bca\b|contract|address|token|pons|launch|credit|holder|hold|tax|fee|privacy|private|zdr|model|openrouter|price|wallet|api|site|website|proof|ledger|buy|chart|when|how|what|why|is this|legit|scam|rug|team|dev|kapan|gimana|bagaimana|apa|berapa|kenapa|beli/i;
 function shouldAnswer(msg, text) {
   if (!text || text.startsWith('/')) return false;
-  if (me && (text.toLowerCase().includes('@' + me.username.toLowerCase()))) return true;
+  const at = me ? '@' + me.username.toLowerCase() : null;
+  if (at && text.toLowerCase().includes(at) && (text.length <= 300 || text.trim().toLowerCase().startsWith(at))) return true;
   if (msg.reply_to_message?.from?.id === me?.id) return true;
   if (msg.chat.type === 'private') return true;
   const asks = /\?\s*$|\?\s/.test(text) || /^\s*(what|how|when|where|why|who|which|is|are|can|could|does|do|did|will|would|should|any|anyone|kapan|gimana|bagaimana|apa|apakah|berapa|kenapa|mana|bisa)\b/i.test(text);
