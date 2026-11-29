@@ -486,6 +486,14 @@ function countUp(el, to, fmt) {
 const V2 = new URLSearchParams(location.search).get('v') !== '1';   // v2 = bawaan; ?v=1 tampilan lama
 if (V2) document.documentElement.classList.add('v2');
 if (V2) import('/js/wah.js').then((m) => m.mountWah()).catch(() => {});
+// HP 3D di bagian Telegram: dimuat hanya saat bagiannya mendekati layar
+{
+  const st = document.getElementById('tgp-stage');
+  if (st && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; io.disconnect(); import('/js/tg-phone.js').then((m) => m.mountPhone(st)).catch(() => {}); }, { rootMargin: '600px' });
+    io.observe(st);
+  }
+}
 function lastRun(strip, s) {
   if (!V2) return;
   const h = s.lastHour;
