@@ -192,4 +192,4 @@ a.tag { text-decoration: none; }
 @keyframes gk-blink { 50% { opacity: 0; } }
 /* menu huruf biasa: jangan sampai tombol kanan terlipat di layar menengah */
 .nav .btn, .nav-right .btn { white-space: nowrap; }
-@media (min-width: 1081px) and (max-width: 1260px) { .nav-links { gap: 0; } .nav-links a { padding: 10px 7px; font-size: 14px; } }
+@media (min-width: 1081px) and (max-width: 1260px) { .nav-links { gap: 0; } .nav-links a { padding: 10px 7px; font-size: 14px; } .nav-soc { display: none !important; } }

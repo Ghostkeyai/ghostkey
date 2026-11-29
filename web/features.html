@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Features · GHOSTKEY</title>
+<meta name="description" content="Everything GHOSTKEY does today, in one place: private chat with 200+ models, receipts, proof, the API, Telegram mode and Ghost Credit for $GHOST holders. Each feature links to where you can use or check it.">
+<meta name="theme-color" content="#121413">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/chrome.css">
+<link rel="stylesheet" href="/css/pages.css">
+<link rel="stylesheet" href="/css/v2.css">
+<meta property="og:title" content="Features · GHOSTKEY">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="/img/og.png">
+<style>
+  /* Halaman fitur: semua yang sudah jalan, dikelompokkan per area, tiap kartu bertaut ke tempat memakainya */
+  .ft-head .h1 .px { color: var(--mint); }
+  .ft-stats { display: flex; flex-wrap: wrap; gap: 0; margin-top: 40px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .ft-stats > div { padding: 18px 28px 18px 0; margin-right: 28px; border-right: 1px solid var(--line); }
+  .ft-stats > div:last-child { border-right: 0; }
+  .ft-stats b { display: block; font: 300 34px/1.1 var(--font-ui); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .ft-stats span { font: 400 13px/1.3 var(--font-ui); color: var(--dim); }
+  .ft-bar { position: sticky; top: var(--nav-h, 64px); z-index: 5; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .ft-bar .wrap { display: flex; gap: 14px; align-items: center; padding: 14px 0; flex-wrap: wrap; }
+  .ft-search { flex: 0 1 280px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--dim); }
+  .ft-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--ink); font: 300 14.5px var(--font-ui); }
+  .ft-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ft-chips button { font: 400 13.5px/1 var(--font-ui); color: var(--dim); background: none; border: 1px solid var(--line-2); border-radius: 999px; padding: 9px 13px; cursor: pointer; }
+  .ft-chips button:hover { color: var(--ink); }
+  .ft-chips button[aria-pressed="true"] { color: #0b0d0c; background: var(--mint); border-color: var(--mint); }
+  .ft-chips button i { font-style: normal; opacity: .6; margin-left: 4px; }
+  .ft-area { padding: 56px 0 8px; scroll-margin-top: 140px; }
+  .ft-area-h { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  .ft-area-h h2 { font: 300 clamp(26px, 3vw, 34px)/1.1 var(--font-ui); letter-spacing: -.02em; display: flex; align-items: center; gap: 12px; }
+  .ft-area-h h2 .pix { color: var(--mint); }
+  .ft-area-h p { color: var(--dim); font-size: 15px; max-width: 34em; }
+  .ft-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .ft-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 22px 22px 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg-2); min-width: 0; transition: background .2s; }
+  .ft-card:hover { background: #151918; }
+  .ft-card .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+  .ft-card .since { font: 400 11.5px/1 var(--font-mono); color: var(--faint); }
+  .ft-card .new { font: 400 10.5px/1 var(--font-pixel); letter-spacing: .06em; text-transform: uppercase; color: #0b0d0c; background: var(--mint); padding: 5px 7px; border-radius: 999px; }
+  .ft-card h3 { font: 400 17.5px/1.3 var(--font-ui); color: var(--ink); letter-spacing: -.01em; }
+  .ft-card p { font-size: 14px; line-height: 1.55; color: var(--dim); flex: 1; }
+  .ft-card .go { margin-top: 6px; }
+  .ft-empty { padding: 60px 0; color: var(--dim); text-align: center; }
+  .ft-next { margin: 64px 0 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 22px 24px; border: 1px dashed #9ff0c855; }
+  .ft-next p { color: var(--ink); font-size: 15.5px; }
+  @media (max-width: 980px) { .ft-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) {
+    .ft-grid { grid-template-columns: minmax(0, 1fr); }
+    .ft-stats { display: grid; grid-template-columns: 1fr 1fr; }
+    .ft-stats > div { padding: 16px 0 16px 0; margin: 0; border-right: 0; }
+    .ft-stats > div:nth-child(odd) { border-right: 1px solid var(--line); }
+    .ft-stats > div:nth-child(even) { padding-left: 18px; }
+    .ft-stats > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .ft-stats b { font-size: 28px; }
+    .ft-search { flex: 1 1 100%; }
+    .ft-chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+    .ft-chips button { white-space: nowrap; }
+  }
+</style>
+</head>
+<body>
+<header id="nav"></header>
+<main>
+  <section class="page-head ft-head">
+    <div class="wrap">
+      <span class="kicker">Features · everything live today</span>
+      <h1 class="h1">Everything that works. <span class="px">In one place.</span></h1>
+      <p class="lead">Every feature on this page is live, and each one links to where you can use it or check it. New ones land here the day they ship. Ideas still waiting are on the <a class="link" href="/roadmap">roadmap</a>.</p>
+      <div class="ft-stats" id="ft-stats"></div>
+    </div>
+  </section>
+  <div class="ft-bar">
+    <div class="wrap">
+      <label class="ft-search"><span data-pix="search"></span><input id="ft-q" type="search" placeholder="Search features" autocomplete="off" aria-label="Search features"></label>
+      <div class="ft-chips" id="ft-chips" role="toolbar" aria-label="Filter by area"></div>
+    </div>
+  </div>
+  <div class="wrap">
+    <div id="ft-list"></div>
+    <div class="ft-next">
+      <p>Something missing? The roadmap shows what comes next, and the group decides what gets built first.</p>
+      <a class="btn small" href="/roadmap">Open the roadmap</a>
+    </div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="/js/features.js"></script>
+</body>
+</html>

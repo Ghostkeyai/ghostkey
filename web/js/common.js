@@ -215,7 +215,7 @@ function ensureFavicon() {
 
 // ---------- Navigasi & footer ----------
 const NAV = [
-  ['/app', 'Chat'], ['/models', 'Models'], ['/privacy', 'Privacy'], ['/token', '$GHOST'], ['/proof', 'Proof'], ['/roadmap', 'Roadmap'], ['/docs', 'Docs'],
+  ['/app', 'Chat'], ['/features', 'Features'], ['/models', 'Models'], ['/privacy', 'Privacy'], ['/token', '$GHOST'], ['/proof', 'Proof'], ['/roadmap', 'Roadmap'], ['/docs', 'Docs'],
 ];
 
 export async function chrome() {
