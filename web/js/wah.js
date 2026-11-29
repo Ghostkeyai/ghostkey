@@ -13,10 +13,15 @@ const hh = (hour) => String(new Date(hour * 3.6e6).getUTCHours()).padStart(2, '0
 function heroWorld() {
   const hero = $('.hero');
   if (!hero || $('.hero-world', hero)) return;
+  if ($('.hero-world')) return;
+  // Lapisan PALING BAWAH (anak body, z 0): di belakang hantu 3D (#companion, z 1) dan konten (main, z 2).
+  // Kalau ditaruh di dalam .hero (main), gambar ini menutupi hantu sehingga hantu tampak pudar/tembus.
   const w = document.createElement('div');
   w.className = 'hero-world'; w.setAttribute('aria-hidden', 'true');
   w.innerHTML = '<img src="/img/hero-world.jpg" alt="" decoding="async"><i class="hw-fade"></i><i class="hw-grain"></i>';
-  hero.prepend(w);
+  document.body.prepend(w);
+  const place = () => { const r = hero.getBoundingClientRect(); w.style.top = `${Math.max(0, r.top + scrollY - 60)}px`; w.style.height = `${r.height + 60}px`; };
+  place(); addEventListener('resize', place); setTimeout(place, 800);
   if (REDUCE) return;
   let mx = 0, my = 0, x = 0, y = 0;
   addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
