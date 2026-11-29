@@ -10,6 +10,15 @@ export const CHAIN = {
 export const ZDR_LIST = 'https://openrouter.ai/api/v1/endpoints/zdr';
 export const OR_MODELS = 'https://openrouter.ai/api/v1/models';
 
+// UI v2 (tenang, hitam pekat, tombol putih): bawaan di semua halaman; ?v=1 menampilkan tampilan lama.
+export const V2 = new URLSearchParams(location.search).get('v') !== '1';
+if (V2) {
+  document.documentElement.classList.add('v2');
+  if (!document.querySelector('link[href="/css/v2.css"]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/css/v2.css'; document.head.appendChild(l);
+  }
+}
+
 // ---------- API ----------
 export async function api(path, { method = 'GET', body, signal } = {}) {
   const r = await fetch(path, {

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-29-side-by-side",
+    "date": "2026-11-29",
+    "title": "Side-by-side answers",
+    "what": "From the roadmap: press Compare in the chat (or ⌘/Ctrl+Shift+C), pick two or three models, and ask once. The answers stream in next to each other, each with its own receipt and exact cost, with Fastest and Cheapest marked from the real timings and receipts. Keep the one you like with Continue; nothing is saved before that. Each column counts as one message.",
+    "link": "https://ghostkeyai.com/app",
+    "cta": "Compare models"
+  },
+  {
     "id": "2026-11-29-chat-basics",
     "date": "2026-11-29",
     "title": "Chat: search, edit, regenerate, Ghost mode, shortcuts",

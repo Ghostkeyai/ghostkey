@@ -450,9 +450,10 @@ function countUp(el, to, fmt) {
   const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - (1 - k) ** 3; el.textContent = f(to * e); if (k < 1) requestAnimationFrame(step); else el.textContent = f(to); };
   requestAnimationFrame(step);
 }
-// Pratinjau UI v2: aktif hanya dengan ?v=2 (lihat css/v2.css)
-const V2 = new URLSearchParams(location.search).get('v') === '2';
+// UI v2 (lihat css/v2.css): bawaan, ?v=1 untuk tampilan lama
+const V2 = new URLSearchParams(location.search).get('v') !== '1';   // v2 = bawaan; ?v=1 tampilan lama
 if (V2) document.documentElement.classList.add('v2');
+if (V2) import('/js/wah.js').then((m) => m.mountWah()).catch(() => {});
 function lastRun(strip, s) {
   if (!V2) return;
   const h = s.lastHour;

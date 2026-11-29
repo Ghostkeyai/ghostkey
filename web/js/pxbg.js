@@ -27,6 +27,8 @@ export function mountPixelBg() {
     }));
     packets = Array.from({ length: small ? 5 : 11 }, () => newPacket(true));
     ghosts = Array.from({ length: small ? 2 : 4 }, () => newGhost(true));
+    // UI v2: hanya hantu piksel melayang (user: "hantu pixelnya aja, bintangnya ilangin")
+    if (document.documentElement.classList.contains('v2')) { stars = []; packets = []; ghosts = Array.from({ length: small ? 3 : 6 }, () => newGhost(true)); }
   }
   function newPacket(anywhere) {
     return { x: anywhere ? rnd() * W : -6, y: Math.floor(rnd() * H), v: .25 + rnd() * .5, len: 2 + Math.floor(rnd() * 4), stripAt: rnd() < .45 ? W * (.35 + rnd() * .45) : Infinity };

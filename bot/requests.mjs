@@ -14,10 +14,13 @@ export const ROADMAP = {
     'Monthly fee report at ghostkeyai.com/report: fees claimed, 25% holders, 75% team, gas kept, Ghost Credit paid, nine checks, and a script that re-checks every transfer and root on-chain',
     'Chat with your PDFs, privately (text extracted in the browser, file never uploaded)',
     'Confidential (TEE) models at NEAR AI, labelled with attestation links',
-    'Web search, off by default, one message at a time: Exa through OpenRouter, sources listed, $0.007 per search, the screen says Exa keeps its own logs'],
+    'Web search, off by default, one message at a time: Exa through OpenRouter, sources listed, $0.007 per search, the screen says Exa keeps its own logs',
+    'Chat basics: search all chats (Cmd/Ctrl+K), edit and regenerate with a fresh receipt, Ghost mode (a chat that is never saved), shortcuts, Markdown export',
+    'My Ghost Credit panel on /token: next-run estimate, share and rank, progress to 100K, credit shown as messages',
+    'Side-by-side answers: two or three models answer the same question, each with its own receipt and cost (Compare in the chat)'],
   next: [],
   later: ['Private image generation (zero-retention models only)', 'Encrypted chat history export, then cross-device sync',
-    'Side-by-side answers from several models with cost', 'Voice input through audio models', 'Team workspaces',
+    'Voice input through audio models', 'Team workspaces',
     'Holders suggest which models to add', 'Use GHOSTKEY from Telegram DMs (labelled as not private)'],
 };
 

@@ -276,6 +276,57 @@
   .edit-note .t { flex: 1; min-width: 0; }
   .edit-note b { color: var(--ink); font-weight: 500; }
 
+
+  /* Mode banding: 2–3 model berdampingan, struk per kolom */
+  .cmp-btn { flex: none; height: 38px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; background: none; border: 1px solid var(--line-2); color: var(--dim); font: 400 10.5px/1 var(--font-pixel); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
+  .cmp-btn:hover { color: var(--ink); }
+  .cmp-btn[aria-pressed="true"] { color: var(--mint); border-color: #9ff0c866; }
+  .cmp-bar { width: min(800px, 100%); margin: 0 auto 8px; border: 1px solid var(--line-2); background: #0f1110; padding: 8px 8px 10px 12px; font-size: 13px; color: var(--dim); }
+  .cmp-bar[hidden] { display: none; }
+  .cmp-top { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+  .cmp-top .label { color: var(--mint); }
+  .cmp-top .cmp-cost { flex: 1; min-width: 0; font: 400 12px var(--font-mono); color: var(--dim); }
+  .cmp-models { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .cmp-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; border: 1px solid var(--line-2); padding: 4px 4px 4px 10px; font-size: 13px; color: var(--ink); }
+  .cmp-chip .cn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .cmp-chip .cw { flex: none; font: 400 10px/1 var(--font-pixel); letter-spacing: .04em; text-transform: uppercase; color: var(--gold); }
+  .cmp-chip.warn { border-color: #ffd27a55; }
+  .cmp-chip button { flex: none; background: none; border: 0; color: var(--dim); font-size: 16px; line-height: 1; padding: 2px 6px; cursor: pointer; }
+  .cmp-chip button:hover { color: var(--ink); }
+  .cmp-note { margin-top: 8px; font-size: 12.5px; color: var(--faint); }
+  .composer button:disabled { opacity: .35; cursor: not-allowed; }
+  .thread.cmp { width: min(1320px, 100% - 32px); }
+  .cmp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+  .cmp-grid.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cmp-col { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); background: #0f1110; }
+  .cmp-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); min-height: 52px; }
+  .cmp-id { min-width: 0; }
+  .cmp-id b { display: block; font-weight: 400; font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmp-id span { font: 400 10.5px/1.4 var(--font-pixel); letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+  .cmp-st { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; flex: none; max-width: 60%; }
+  .cmp-c { font: 500 13px var(--font-mono); color: var(--ink); }
+  .cmp-t { font: 400 12px var(--font-mono); color: var(--faint); }
+  .cmp-live { display: inline-flex; align-items: center; gap: 6px; font: 400 10px/1 var(--font-pixel); letter-spacing: .05em; text-transform: uppercase; color: var(--mint); }
+  .cmp-live i { width: 6px; height: 6px; background: var(--mint); animation: gk-blink 1s steps(2) infinite; }
+  .cmp-col .body { padding: 12px; font-size: 14.5px; line-height: 1.65; overflow-wrap: anywhere; flex: 1; }
+  .cmp-col .body > * + * { margin-top: 10px; }
+  .cmp-col .body h1, .cmp-col .body h2, .cmp-col .body h3 { font-weight: 500; font-size: 16px; }
+  .cmp-col .body ul, .cmp-col .body ol { padding-left: 20px; }
+  .cmp-col .body code { font: 12.5px var(--font-mono); background: #ffffff0d; padding: 1px 4px; }
+  .cmp-col .body pre { background: #0c0e0d; border: 1px solid var(--line); padding: 10px; overflow-x: auto; }
+  .cmp-col .body pre code { background: none; padding: 0; }
+  .cmp-col .body .err { font-size: 13.5px; }
+  .cmp-rc:empty, .cmp-foot:empty { display: none; }
+  .cmp-rc { padding: 0 12px; }
+  .cmp-rc .rcpt { margin-top: 0; }
+  .cmp-rc .rcpt-math .total { margin-left: 0; width: 100%; }
+  .cmp-rc .rcpt-foot .sent, .cmp-rc .rcpt-id .sent { margin-left: 0; }
+  .cmp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; }
+  .cmp-foot .btn { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
+  @media (max-width: 760px) {
+    .cmp-grid, .cmp-grid.n3 { grid-template-columns: minmax(0, 1fr); }
+  }
+
   /* Daftar pintasan papan ketik */
   .keys-pop { position: fixed; z-index: 150; left: 50%; top: calc(var(--nav-h) + 64px); transform: translateX(-50%); width: min(380px, calc(100vw - 32px)); background: var(--bg-2); border: 1px solid var(--line-2); }
   .keys-pop[hidden] { display: none; }
@@ -320,6 +371,13 @@
     .hello { padding-top: 28px; }
     .ghost-bar { padding: 6px 10px; gap: 8px; font-size: 12px; }
     .bar #md-export { width: 30px; height: 30px; }
+    .cmp-btn { height: 34px; padding: 0 9px; }
+    .cmp-btn .cl { display: none; }
+    .cmp-bar { padding: 6px 6px 8px 10px; font-size: 12.5px; }
+    .cmp-models { gap: 4px; margin-top: 6px; }
+    .cmp-chip { font-size: 12.5px; padding: 2px 2px 2px 8px; }
+    .cmp-note { font-size: 12px; margin-top: 6px; }
+    .cmp-bar.ran .cmp-note { display: none; }
   }
 </style>
 <meta property="og:title" content="Chat · GHOSTKEY">
@@ -368,6 +426,7 @@
         <span class="pr" id="m-rate"></span>
         <span class="car">▼</span>
       </button>
+      <button class="cmp-btn" id="cmp-btn" type="button" aria-pressed="false" aria-label="Compare models side by side">Compare</button>
       <a class="conf-link" id="m-conf" href="/models?conf=1" target="_blank" rel="noopener" hidden title="Confidential model: it runs inside a hardware enclave. The attestation is a signed report that proves which code runs there."><span class="cd"></span>Enclave<span class="long"> · check attestation</span></a>
       <span class="p-chip" id="p-chip" hidden><span class="p-dot"></span><span class="p-chip-n" id="p-chip-n"></span><button type="button" id="p-chip-x" aria-label="Chat without this persona">×</button></span>
       <div class="meter" id="meter"></div>
@@ -385,6 +444,7 @@
 
     <div class="composer">
       <div class="att" id="att" hidden></div>
+      <div class="cmp-bar" id="cmp-bar" hidden></div>
       <div class="web-note" id="web-note" hidden></div>
       <div class="edit-note" id="edit-note" hidden></div>
       <form id="form" autocomplete="off">

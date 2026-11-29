@@ -110,6 +110,7 @@ const lastIndex = (list, role) => { for (let i = list.length - 1; i >= 0; i--) i
 // Ikon piksel lokal yang belum ada di common.js (pena = sunting, panah putar = ulang)
 const ICO = {
   pen: ['......##', '.....#.#', '....#.#.', '...#.#..', '..#.#...', '.##.....', '###.....', '........'],
+  cols: ['########', '#..##..#', '#..##..#', '#..##..#', '#..##..#', '#..##..#', '#..##..#', '########'],
   redo: ['..####.#', '.#....##', '#....###', '#.......', '#.......', '#......#', '.#....#.', '..####..'],
 };
 function ico(name, size = 10) {
@@ -301,6 +302,7 @@ async function refreshFree() {
   if (account && Number(account.balanceUsd) > 0) p.placeholder = 'Ask anything.';
   else if (freeLeft > 0) p.placeholder = `Ask anything (${freeLeft} free left)`;
   else if (freeLeft === 0) p.placeholder = account ? 'Add balance to keep chatting.' : 'Sign in and add balance to keep chatting.';
+  if (compareOn) renderCompare();
 }
 
 // ---------- Daftar percakapan ----------
@@ -361,6 +363,7 @@ function focusSearch() {
 }
 
 function helloHtml() {
+  if (compareOn) return cmpHelloHtml();
   const total = cfg.freeMessages ?? 10;
   if (persona) return `<div class="hello">
     ${pix('ghost', 72, 'pix big')}
@@ -386,6 +389,7 @@ function newChat() {
   if (busy) busy.abort();
   cancelEdit();
   chat = null;
+  cmp = null;
   renderPersonaUi();
   $('#thread').innerHTML = helloHtml();
   renderConvs();
@@ -455,6 +459,7 @@ function loadChat(c) {
   cancelEdit();
   // memilih chat tersimpan = keluar dari mode hantu; chat hantu hilang
   if (ghostOn) { const had = chat?.ghost && chat.messages.length; ghostOn = false; renderGhost(); if (had) toast('Ghost chat closed. It was never saved.'); }
+  if (compareOn) { compareOn = false; cmp = null; renderCompare(); }
   chat = c;
   renderThread();
   if (c.model && byId.get(c.model)) setModel(byId.get(c.model));
@@ -556,6 +561,7 @@ function renderKeys() {
     [kbd(MOD, 'K'), 'Search chats'],
     [kbd(MOD, SHIFT, 'O'), 'New chat'],
     [kbd(MOD, SHIFT, 'G'), 'Regenerate the last answer'],
+    [kbd(MOD, SHIFT, 'C'), 'Compare models side by side'],
     [kbd('Esc'), 'Stop generating, or close a panel'],
     [kbd('Enter'), 'Send'],
     [kbd(SHIFT, 'Enter'), 'New line'],
@@ -606,6 +612,7 @@ function errorBlock(code, message) {
 // ---------- Kirim + baca stream ----------
 async function send(text) {
   if (busy) { busy.abort(); return; }
+  if (compareOn) return sendCompare(text);
   text = String(text || '').trim();
   if (attached?.state === 'reading') return toast('Still reading the PDF');
   const doc = attached?.state === 'ready' ? attached.doc : null;
@@ -695,6 +702,46 @@ async function regenerate(i) {
   await stream(c, { web, fail: restore, emptyStop: () => restore(null) });
 }
 
+// Satu permintaan ke /api/chat + baca stream SSE. Dipakai chat biasa DAN mode banding (jalur yang sama).
+// ai.content diisi sambil jalan; galat HTTP → { httpError }, selesai → { receipt, err }. Abort melempar AbortError.
+async function requestAnswer({ modelId, history, web = false, signal, ai, onDelta = () => {} }) {
+  const r = await fetch('/api/chat', {
+    method: 'POST', signal, credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: modelId, messages: history, clientId: CID, ...(web ? { web: true } : {}) }),
+  });
+  if (!r.ok || !r.headers.get('content-type')?.includes('event-stream')) {
+    const j = await r.json().catch(() => ({}));
+    return { httpError: { code: j.error?.code || j.error, message: j.message || j.error?.message || (r.ok ? '' : `The server answered ${r.status}.`) } };
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', receipt = null, err = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2);
+      let ev = 'message', data = '';
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) ev = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trim();
+      }
+      if (!data || data === '[DONE]') continue;
+      let obj; try { obj = JSON.parse(data); } catch { continue; }
+      if (ev === 'receipt') receipt = obj;
+      else if (ev === 'error' || obj.error) err = obj.error && typeof obj.error === 'object' ? { error: obj.error.code, message: obj.error.message } : obj;
+      else {
+        const d = obj.choices?.[0]?.delta?.content;
+        if (d) { ai.content += d; onDelta(d); }
+      }
+    }
+  }
+  return { receipt, err };
+}
+
 // Minta jawaban untuk riwayat c.messages saat ini dan alirkan ke utas. Struk baru menempel di jawaban baru.
 async function stream(c, { web = false, fail = () => {}, emptyStop = () => {} } = {}) {
   const t = $('#thread');
@@ -718,46 +765,17 @@ async function stream(c, { web = false, fail = () => {}, emptyStop = () => {} } 
   const onScroll = () => { stick = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 80; };
   wrap.addEventListener('scroll', onScroll, { passive: true });
   let raf = 0;                // jadwal gambar ulang; dibatalkan saat berhenti supaya catatan "Stopped" tidak tertimpa
+  const paint = () => { raf = 0; body.innerHTML = md(ai.content); if (stick) scrollEnd(); };
   const commit = () => { c.messages.push(ai); el.dataset.i = c.messages.length - 1; c.at = Date.now(); persist(c); };
   try {
-    const r = await fetch('/api/chat', {
-      method: 'POST', signal: busy.signal, credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: model.id, messages: history, clientId: CID, ...(web ? { web: true } : {}) }),
-    });
-    if (!r.ok || !r.headers.get('content-type')?.includes('event-stream')) {
-      const j = await r.json().catch(() => ({}));
+    const res = await requestAnswer({ modelId: model.id, history, web, signal: busy.signal, ai, onDelta: () => { if (!raf) raf = requestAnimationFrame(paint); } });
+    if (res.httpError) {
       body.classList.remove('cursor');
-      body.innerHTML = errorBlock(j.error?.code || j.error, j.message || j.error?.message || (r.ok ? '' : `The server answered ${r.status}.`));
+      body.innerHTML = errorBlock(res.httpError.code, res.httpError.message);
       fail(el);
       return;
     }
-    const reader = r.body.getReader();
-    const dec = new TextDecoder();
-    let buf = '', receipt = null, err = null;
-    const paint = () => { raf = 0; body.innerHTML = md(ai.content); if (stick) scrollEnd(); };
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i;
-      while ((i = buf.indexOf('\n\n')) >= 0) {
-        const block = buf.slice(0, i); buf = buf.slice(i + 2);
-        let ev = 'message', data = '';
-        for (const line of block.split('\n')) {
-          if (line.startsWith('event:')) ev = line.slice(6).trim();
-          else if (line.startsWith('data:')) data += line.slice(5).trim();
-        }
-        if (!data || data === '[DONE]') continue;
-        let obj; try { obj = JSON.parse(data); } catch { continue; }
-        if (ev === 'receipt') receipt = obj;
-        else if (ev === 'error' || obj.error) err = obj.error && typeof obj.error === 'object' ? { error: obj.error.code, message: obj.error.message } : obj;
-        else {
-          const d = obj.choices?.[0]?.delta?.content;
-          if (d) { ai.content += d; if (!raf) raf = requestAnimationFrame(paint); }
-        }
-      }
-    }
+    const { receipt, err } = res;
     body.classList.remove('cursor');
     if (raf) cancelAnimationFrame(raf);
     paint();
@@ -793,6 +811,221 @@ async function stream(c, { web = false, fail = () => {}, emptyStop = () => {} } 
     refreshFree();
     if (stick) scrollEnd();
   }
+}
+
+// ---------- Mode banding: satu pertanyaan, 2–3 model berdampingan, masing-masing dengan struk aslinya ----------
+// Tidak ada yang disimpan sampai pengguna memilih "Continue with …" (dan mode hantu tetap dihormati).
+let compareOn = false;
+let cmpModels = [];          // id model yang dibandingkan (2–3)
+let cmp = null;              // ronde aktif: { q, cols: [{ modelId, ai, ms, receipt, state }] }
+const CMP_MAX = 3;
+const paidNow = () => !!(account && Number(account.balanceUsd) > 0);
+
+// Saran bawaan: model sekarang + dua model populer yang bisa memakai pesan gratis, dari lab berbeda
+// model obrolan umum saja: bukan penjaga keamanan / embedding / eksperimen
+const okCmp = (x) => x.freeEligible && !x.confidential && !/guard|embed|moderat|-exp\b|vision-exp/i.test(x.id);
+function defaultCmp() {
+  const out = model ? [model.id] : [];
+  const labs = new Set(out.map((id) => byId.get(id)?._lab));
+  for (const re of PREFERRED) {
+    if (out.length >= CMP_MAX) break;
+    const m = MODELS.find((x) => okCmp(x) && re.test(x.id) && !out.includes(x.id) && !labs.has(x._lab));
+    if (m) { out.push(m.id); labs.add(m._lab); }
+  }
+  for (const m of MODELS) { if (out.length >= CMP_MAX) break; if (okCmp(m) && !out.includes(m.id)) out.push(m.id); }
+  return out.slice(0, CMP_MAX);
+}
+
+function cmpHelloHtml() {
+  return `<div class="hello">
+    ${pix('ghost', 72, 'pix big')}
+    <h1>One question. <span class="px">Side by side.</span></h1>
+    <p>Ask ${cmpModels.length || 'two or three'} models the same thing. Each answer streams in its own column with its own receipt: tokens × rate, billed cost, and what we sent.</p>
+  </div>`;
+}
+
+// Kotak di atas penulis pesan: model terpilih, biaya, catatan
+function renderCompare() {
+  $('#cmp-btn').setAttribute('aria-pressed', compareOn ? 'true' : 'false');
+  $('.main').classList.toggle('comparing', compareOn);
+  $('#thread').classList.toggle('cmp', compareOn);
+  for (const id of ['#att-btn', '#web-btn']) $(id).disabled = compareOn;
+  const box = $('#cmp-bar');
+  box.hidden = !compareOn;
+  box.classList.toggle('ran', !!cmp);
+  if (!compareOn) { box.innerHTML = ''; return; }
+  const n = cmpModels.length, paid = paidNow();
+  const cost = paid
+    ? `${n} answers, each billed from your balance on its own receipt`
+    : `Uses ${n} free message${n === 1 ? '' : 's'}${freeLeft != null ? ` · ${int(freeLeft)} left` : ''}${freeLeft != null && freeLeft < n ? `. Only ${int(freeLeft)} column${freeLeft === 1 ? '' : 's'} can answer` : ''}`;
+  const chips = cmpModels.map((id) => {
+    const m = byId.get(id);
+    const warn = !paid && m && !m.freeEligible;
+    return `<span class="cmp-chip${warn ? ' warn' : ''}"><span class="cn">${esc(m?.name || id)}</span>${warn ? '<span class="cw" title="Free messages work only with Free OK models">needs balance</span>' : ''}<button type="button" data-cmp-rm="${esc(id)}" aria-label="Remove ${esc(m?.name || id)} from the comparison">×</button></span>`;
+  }).join('');
+  box.innerHTML = `<div class="cmp-top"><span class="label">Compare</span><span class="cmp-cost">${esc(cost)}</span><button class="act" type="button" data-cmp-x aria-label="Leave compare mode">Exit</button></div>
+    <div class="cmp-models">${chips}${n < CMP_MAX ? `<button class="act" type="button" data-cmp-add aria-label="Add a model to compare">+ Add model</button>` : ''}</div>
+    <p class="cmp-note">${n < 2 ? 'Pick at least 2 models. ' : ''}Web search and PDF attach are off in compare mode.</p>`;
+  $('#prompt').placeholder = `Ask ${n} models at once`;
+}
+
+function setCompare(on) {
+  if (on === compareOn) return;
+  if (busy) busy.abort();
+  cancelEdit();
+  compareOn = on;
+  cmp = null;
+  if (on) {
+    if (cmpModels.length < 2) cmpModels = defaultCmp();
+    if (webOn) { webOn = false; renderWeb(); }
+    if (attached) clearAtt();
+    chat = null;
+    renderPersonaUi(); renderConvs(); renderChatTools();
+    $('#thread').innerHTML = cmpHelloHtml();
+    renderCompare();
+    $('#prompt').focus();
+  } else {
+    renderCompare();
+    newChat();
+    refreshFree();
+  }
+}
+function addCmp(m) {
+  if (!m || cmpModels.includes(m.id)) return;
+  if (cmpModels.length >= CMP_MAX) return toast(`Up to ${CMP_MAX} models at once`);
+  cmpModels.push(m.id);
+  renderCompare();
+  if (!cmp) $('#thread').innerHTML = cmpHelloHtml();
+  $('#prompt').focus();
+}
+
+// Kepala kolom: nama + lab, lalu biaya + waktu nyata saat selesai, chip tercepat/termurah dari data asli
+function colHead(col, k) {
+  const m = byId.get(col.modelId);
+  const r = col.receipt;
+  let status;
+  if (col.state === 'live') status = '<span class="cmp-live"><i></i>Live</span>';
+  else if (r) status = `<span class="cmp-c">${usd(Number(r.costUsd ?? 0), { max: 6 })}</span><span class="cmp-t">${(col.ms / 1000).toFixed(1)} s</span>`;
+  else if (col.state === 'stopped') status = '<span class="cmp-t">Stopped</span>';
+  else status = '<span class="cmp-t">No answer</span>';
+  const chips = (col.fastest ? '<span class="tag">Fastest</span>' : '') + (col.cheapest ? '<span class="tag">Cheapest</span>' : '');
+  return `<div class="cmp-id"><b>${esc(m?.name || col.modelId)}</b><span>${esc(m?._lab || col.modelId.split('/')[0])}</span></div><div class="cmp-st">${chips}${status}</div>`;
+}
+function paintCol(k) {
+  const col = cmp?.cols[k];
+  const el = $(`#thread [data-col="${k}"]`);
+  if (!col || !el) return;
+  el.querySelector('.cmp-h').innerHTML = colHead(col, k);
+  const done = !busy;
+  el.querySelector('.cmp-foot').innerHTML = done && col.ai.content
+    ? `<button class="act" type="button" data-cmp-copy="${k}" aria-label="Copy this answer">${pix('copy', 10)}Copy</button><button class="btn small ghost" type="button" data-cmp-use="${k}">Continue with ${esc(byId.get(col.modelId)?.name || col.modelId)}</button>`
+    : '';
+}
+
+async function runCol(col, k, history, signal) {
+  const el = $(`#thread [data-col="${k}"]`);
+  const body = el.querySelector('.body');
+  body.classList.add('cursor');
+  let raf = 0;
+  const paint = () => { raf = 0; body.innerHTML = md(col.ai.content); };
+  const t0 = performance.now();
+  try {
+    const res = await requestAnswer({ modelId: col.modelId, history, signal, ai: col.ai, onDelta: () => { if (!raf) raf = requestAnimationFrame(paint); } });
+    col.ms = performance.now() - t0;
+    body.classList.remove('cursor');
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (res.httpError) { body.innerHTML = errorBlock(res.httpError.code, res.httpError.message); col.state = 'error'; return; }
+    paint();
+    if (res.err) body.insertAdjacentHTML('beforeend', errorBlock(res.err.error, res.err.message));
+    const r = res.receipt;
+    if (r?.empty && !col.ai.content) body.innerHTML = '<p class="stopnote">This model used its whole token budget thinking and wrote no answer.</p>';
+    if (r) {
+      col.receipt = r; col.ai.receipt = r;
+      if (r.freeLeft != null) freeLeft = freeLeft == null ? r.freeLeft : Math.min(freeLeft, r.freeLeft);
+      if (r.balanceUsd != null && account) account.balanceUsd = r.balanceUsd;
+      el.querySelector('.cmp-rc').innerHTML = receiptHtml(r, `c${k}`);
+    }
+    col.state = col.ai.content || r ? 'done' : 'error';
+  } catch (e) {
+    col.ms = performance.now() - t0;
+    body.classList.remove('cursor');
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (e.name === 'AbortError') {
+      if (col.ai.content) body.innerHTML = md(col.ai.content);
+      body.insertAdjacentHTML('beforeend', '<p class="stopnote">Stopped. You pay only for what was written.</p>');
+      col.state = 'stopped';
+    } else {
+      body.innerHTML = errorBlock('', 'Could not reach the GHOSTKEY server. Check your connection and try again.');
+      col.state = 'error';
+    }
+  } finally {
+    paintCol(k);
+  }
+}
+
+async function sendCompare(text) {
+  text = String(text || '').trim();
+  if (!text) return;
+  if (!MODELS.length) return toast('Models are still loading');
+  const ids = cmpModels.filter((id) => byId.get(id));
+  if (ids.length < 2) return toast('Pick at least 2 models to compare');
+  // Riwayat sama untuk semua kolom: (instruksi persona) + pertanyaan
+  const history = [{ role: 'user', content: text }];
+  if (persona?.instructions) history.unshift({ role: 'system', content: persona.instructions });
+  const round = cmp = { q: text, persona: persona ? { id: persona.id, name: persona.name, instructions: persona.instructions } : null,
+    cols: ids.map((id) => ({ modelId: id, ai: { role: 'assistant', content: '', model: id }, ms: null, receipt: null, state: 'live' })) };
+  const t = $('#thread');
+  t.innerHTML = '';
+  t.appendChild(msgEl({ role: 'user', content: text }));
+  const grid = document.createElement('div');
+  grid.className = `cmp-grid n${ids.length}`;
+  grid.setAttribute('role', 'group');
+  grid.setAttribute('aria-label', 'Answers side by side');
+  grid.innerHTML = round.cols.map((col, k) => `<section class="cmp-col" data-col="${k}" aria-label="${esc(byId.get(col.modelId)?.name || col.modelId)}"><div class="cmp-h"></div><div class="body"></div><div class="cmp-rc"></div><div class="cmp-foot"></div></section>`).join('');
+  t.appendChild(grid);
+  $('#prompt').value = ''; autosize();
+  $('#cmp-bar').classList.add('ran');
+  busy = new AbortController();
+  $('#send').textContent = 'Stop';
+  $('#send').setAttribute('aria-label', 'Stop all answers (Esc)');
+  round.cols.forEach((_, k) => paintCol(k));
+  scrollEnd();
+  const signal = busy.signal;
+  await Promise.all(round.cols.map((col, k) => runCol(col, k, history, signal)));
+  busy = null;
+  $('#send').textContent = 'Send';
+  $('#send').removeAttribute('aria-label');
+  if (cmp === round) {
+    // chip hanya dari data nyata: waktu terukur + biaya di struk; butuh minimal 2 jawaban selesai
+    const ok = round.cols.filter((c) => c.state === 'done' && c.receipt && c.ai.content);
+    if (ok.length >= 2) {
+      const fast = Math.min(...ok.map((c) => c.ms));
+      ok.forEach((c) => { c.fastest = c.ms === fast; });
+      const costs = ok.map((c) => Number(c.receipt.costUsd ?? 0));
+      const low = Math.min(...costs);
+      if (costs.some((x) => x !== low)) ok.forEach((c) => { c.cheapest = Number(c.receipt.costUsd ?? 0) === low; });
+    }
+    round.cols.forEach((_, k) => paintCol(k));
+  }
+  refreshFree();
+}
+
+// Pilih satu jawaban → jadi chat biasa (pertanyaan + jawaban + struknya), model itu dipilih; jawaban lain dibuang
+function continueWith(k) {
+  const round = cmp, col = round?.cols[k];
+  if (!col || busy) return;
+  const c = { id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: round.q.slice(0, 70), model: col.modelId,
+    messages: [{ role: 'user', content: round.q }, { ...col.ai }], at: Date.now(), persona: round.persona };
+  if (ghostOn) c.ghost = true;               // mode hantu: tetap tidak disimpan
+  compareOn = false; cmp = null;
+  renderCompare();
+  chat = c;
+  persist(c);
+  if (byId.get(col.modelId)) setModel(byId.get(col.modelId));
+  renderThread(); renderPersonaUi(); renderConvs(); refreshFree();
+  scrollEnd();
+  $('#prompt').focus();
+  toast(ghostOn ? `Continuing with ${byId.get(col.modelId)?.name || col.modelId}. Ghost mode: not saved.` : `Continuing with ${byId.get(col.modelId)?.name || col.modelId}`);
 }
 
 // ---------- Laci "What we sent" ----------
@@ -990,6 +1223,7 @@ function renderAtt() {
 }
 async function attachFile(file) {
   if (!file) return;
+  if (compareOn) return toast('PDF attach is off in compare mode');
   if (busy) return toast('Wait for the answer to finish');
   const mine = attached = { state: 'reading', name: file.name || 'document.pdf', i: 0, n: 0 };
   renderAtt();
@@ -1022,6 +1256,7 @@ function renderWeb() {
   n.innerHTML = `${pix('globe', 14)}<span><b>Web search is on for this message.</b> Exa runs the search through OpenRouter for ${fee}, and the pages it finds count as input tokens. Zero data retention covers the model, not the search: Exa keeps its own logs of the query. <a href="/docs#web-search" target="_blank" rel="noopener">How it works</a></span><button class="att-x" type="button" data-web-x aria-label="Turn web search off">×</button>`;
 }
 function toggleWeb() {
+  if (compareOn) return toast('Web search is off in compare mode');
   if (!webOn) { const why = webWhyNot(); if (why) return toast(why); }
   webOn = !webOn;
   renderWeb();
@@ -1087,6 +1322,9 @@ async function init() {
     const ck = e.target.closest('[data-check]');
     if (ck) { checkReceipt(ck.dataset.check); return; }
     const w = e.target.closest('[data-sent]');
+    if (w && /^c\d$/.test(w.dataset.sent)) { const r = cmp?.cols[Number(w.dataset.sent.slice(1))]?.receipt; if (r) openDrawer(r); return; }
+    const cu = e.target.closest('[data-cmp-use]'); if (cu) { continueWith(Number(cu.dataset.cmpUse)); return; }
+    const cc = e.target.closest('[data-cmp-copy]'); if (cc) { const a = cmp?.cols[Number(cc.dataset.cmpCopy)]?.ai; if (a?.content) copy(String(a.content), 'Answer copied'); return; }
     if (w && chat) { const m = chat.messages[Number(w.dataset.sent)]; if (m?.receipt) openDrawer(m.receipt); return; }
     // tindakan per pesan
     const cp = e.target.closest('[data-copy]');
@@ -1167,6 +1405,15 @@ async function init() {
   $('#edit-note').addEventListener('click', (e) => { if (e.target.closest('[data-edit-x]')) { cancelEdit(); $('#prompt').focus(); } });
   $('#md-export').innerHTML = pix('down', 14);
   $('#md-export').onclick = exportMarkdown;
+  $('#cmp-btn').innerHTML = `${ico('cols', 12)}<span class="cl">Compare</span>`;
+  $('#cmp-btn').title = `Compare: ask 2 or 3 models the same question and see each answer next to its exact cost (${keyText(MOD, SHIFT, 'C')})`;
+  $('#cmp-btn').onclick = () => setCompare(!compareOn);
+  $('#cmp-bar').addEventListener('click', (e) => {
+    if (e.target.closest('[data-cmp-x]')) { setCompare(false); return; }
+    if (e.target.closest('[data-cmp-add]')) { openPicker(null, addCmp); return; }
+    const rm = e.target.closest('[data-cmp-rm]');
+    if (rm) { cmpModels = cmpModels.filter((id) => id !== rm.dataset.cmpRm); renderCompare(); if (!cmp) $('#thread').innerHTML = cmpHelloHtml(); }
+  });
   $('#new-chat').title = `New chat (${keyText(MOD, SHIFT, 'O')})`;
   $('#keys-btn').title = `Keyboard shortcuts (${keyText(MOD, '/')})`;
   $('#keys-btn').setAttribute('aria-expanded', 'false');
@@ -1193,6 +1440,7 @@ async function init() {
     if (e.code === 'KeyK' && !e.shiftKey) { e.preventDefault(); closeKeys(); focusSearch(); }
     else if (e.code === 'KeyO' && e.shiftKey) { e.preventDefault(); closeKeys(); newChat(); }
     else if (e.code === 'KeyG' && e.shiftKey) { e.preventDefault(); closeKeys(); regenLast(); }
+    else if (e.code === 'KeyC' && e.shiftKey) { e.preventDefault(); closeKeys(); setCompare(!compareOn); }
     else if ((e.key === '/' || e.code === 'Slash') && !e.shiftKey) { e.preventDefault(); keysOpen() ? closeKeys() : openKeys(); }
   });
 
