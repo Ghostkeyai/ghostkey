@@ -5,6 +5,7 @@ html.v2 { --bg: #070808; --bg-2: #0d0f0e; --bg-3: #141716; --line: #ffffff14; --
 html.v2 { background: var(--bg); }
 html.v2 body { background: transparent; }
 /* latar: hantu piksel melayang tetap (kanvas pxbg), bintang dihapus */
+html.v2 .sky { background: radial-gradient(520px 420px at 74% 44%, #9ff0c80d, transparent 70%) !important; }
 html.v2 .sky .tw { display: none; }
 html.v2 .hero-h1 .px { font-family: var(--font-ui); font-weight: 200; color: var(--dim); text-shadow: none; letter-spacing: -.035em; }
 html.v2 .nav-links a.nav-ghost, html.v2 .nav-links a.nav-ghost:hover { text-shadow: none; color: var(--ink); }
@@ -43,11 +44,11 @@ html.v2 .pf .v.px, html.v2 .bignum { text-shadow: none; }
 /* ================= Lapisan "wah" (halaman utama) ================= */
 /* 1. latar sinematik hero */
 html.wah .hero-world { position: absolute; left: 0; right: 0; top: 0; height: 900px; z-index: 0; pointer-events: none; overflow: hidden; }
-html.wah .hw-code { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .9; animation: hwIn 1.6s ease both; }
+html.wah .hw-code { position: absolute; left: 0; top: 0; animation: hwIn 1.6s ease both; }
 @keyframes hwIn { from { opacity: 0; } to { opacity: .9; } }
 html.wah .hw-fade { display: none; }
 /* kiri & bawah memudar lewat mask (bukan lapisan hitam), supaya hantu terbang di belakang tetap terlihat */
-html.wah .hw-code { -webkit-mask-image: linear-gradient(90deg, transparent 0%, #0006 30%, #000 58%), linear-gradient(180deg, #000 60%, transparent 100%); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #0006 30%, #000 58%), linear-gradient(180deg, #000 60%, transparent 100%); mask-composite: intersect; }
+
 /* judul hero: perak lembut yang berkilau pelan */
 html.wah .hero-h1 { background: linear-gradient(100deg, #f4f7f5 0%, #f4f7f5 38%, #cfe9dc 46%, #ffffff 50%, #cfe9dc 54%, #f4f7f5 62%, #f4f7f5 100%); background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 9s ease-in-out infinite; }
 html.wah .hero-h1 .px { -webkit-text-fill-color: #8f9a94; }
@@ -115,9 +116,50 @@ html.v2 .wordmark span { display: block; font: 600 clamp(64px, 15.5vw, 250px)/.9
   html.v2 .lw-big { text-align: left; }
   html.v2 .lw-chart { height: 200px; }
   html.v2 .mr-track { font-size: 22px; }
-  html.wah .hw-code { opacity: .45; }
+  html.wah .hero-world { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html.v2 .rb-track, html.v2 .mr-track, html.wah .hero-h1, html.v2 .wordmark span { animation: none; }
   html.v2 .lw-chart .line { stroke-dashoffset: 0; }
 }
+
+/* ================= Kartu CA $GHOST (v2, lebih mahal) ================= */
+html.v2 .keytag { border: 1px solid transparent; border-top: 0;
+  background: linear-gradient(180deg, #0f100e 0%, #0b0c0b 100%) padding-box,
+              linear-gradient(150deg, #ffd27a80 0%, #ffd27a14 30%, #9ff0c81f 62%, #ffd27a66 100%) border-box;
+  box-shadow: 0 40px 90px -40px #000, 0 0 0 1px #0008, inset 0 1px 0 #ffffff0a; overflow: hidden; }
+html.v2 .keytag::after { background: radial-gradient(80% 60% at 100% 0%, #ffd27a1a, transparent 60%), radial-gradient(70% 50% at 0% 100%, #9ff0c812, transparent 60%); }
+html.v2 .keytag::before { content: ""; position: absolute; top: 18px; left: -30%; width: 22%; height: calc(100% - 18px); background: linear-gradient(100deg, transparent, #ffd27a0f, transparent); transform: skewX(-16deg); animation: ktGlide 7s ease-in-out infinite; pointer-events: none; }
+@keyframes ktGlide { 0%, 55% { left: -30%; } 100% { left: 130%; } }
+html.v2 .kt-head { padding: 14px 22px 0; }
+html.v2 .kt-ico { width: 44px; height: 44px; background: radial-gradient(circle at 30% 25%, #ffd27a30, #ffd27a0a 70%); box-shadow: inset 0 0 0 1px #ffd27a55, 0 6px 18px -8px #ffd27a55; }
+html.v2 .kt-name { font-size: 26px; text-shadow: 0 0 24px #ffd27a33; }
+html.v2 .kt-chain { color: #8f9a94; }
+html.v2 .kt-main { padding: 18px 22px 0; }
+html.v2 .kt-addr { background: #060706; border: 1px solid #ffffff14; padding: 14px 14px 14px 16px; }
+html.v2 .kt-addr .hex { font-size: 14.5px; letter-spacing: .01em; }
+@media (min-width: 641px) { html.v2 .kt-addr .hex { flex-wrap: nowrap; white-space: nowrap; } }
+html.v2 .kt-addr .cp { border-color: #ffd27a66; color: #ffd27a; background: #ffd27a0f; }
+html.v2 .kt-addr.done .cp { background: #ffd27a; color: #141108; }
+html.v2 .kt-line { padding: 12px 22px 0; font-size: 12.5px; }
+html.v2 .kt-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px 22px 0; border-top: 1px solid #ffffff12; border-bottom: 1px solid #ffffff12; }
+html.v2 .kt-stats div { padding: 12px 0 12px 14px; border-left: 1px solid #ffffff12; }
+html.v2 .kt-stats div:first-child { border-left: 0; padding-left: 0; }
+html.v2 .kt-stats b { display: block; font: 300 22px/1 var(--font-ui); color: var(--ink); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+html.v2 .kt-stats span { display: block; margin-top: 6px; font-size: 11.5px; color: #8f9a94; }
+html.v2 .kt-actions { display: grid; gap: 12px; padding: 16px 22px 20px; }
+html.v2 .kt-buy { justify-content: space-between; width: 100%; box-sizing: border-box; padding: 15px 18px; font: 600 15px/1 var(--font-ui); color: #1a1406; clip-path: none; border-radius: 8px;
+  background: linear-gradient(180deg, #ffe3a6 0%, #ffd27a 45%, #e9b55a 100%); box-shadow: 0 10px 30px -12px #ffd27a88, inset 0 1px 0 #fff8; }
+html.v2 .kt-buy:hover { filter: brightness(1.05); }
+html.v2 .kt-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #ffffff14; border-radius: 8px; overflow: hidden; }
+html.v2 .kt-seg a { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 11px 6px; font: 500 13px/1 var(--font-ui); color: var(--ink); text-decoration: none; border-left: 1px solid #ffffff14; transition: background .2s, color .2s; white-space: nowrap; }
+html.v2 .kt-seg a:first-child { border-left: 0; }
+html.v2 .kt-seg a span { color: #5d6762; font-size: 12px; }
+html.v2 .kt-seg a:hover { background: #ffffff08; color: var(--mint); }
+@media (max-width: 640px) {
+  html.v2 .kt-head, html.v2 .kt-main, html.v2 .kt-line, html.v2 .kt-actions { padding-left: 14px; padding-right: 14px; }
+  html.v2 .kt-stats { margin-left: 14px; margin-right: 14px; }
+  html.v2 .kt-stats b { font-size: 18px; }
+  html.v2 .kt-addr .hex { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { html.v2 .keytag::before { animation: none; display: none; } }

@@ -13,68 +13,127 @@ const hh = (hour) => String(new Date(hour * 3.6e6).getUTCHours()).padStart(2, '0
 function heroWorld(models = []) {
   const hero = $('.hero');
   if (!hero || $('.hero-world')) return;
-  // Lapisan PALING BAWAH (anak body, z 0): di belakang hantu 3D (#companion, z 1) dan konten (main, z 2).
-  // Isinya hujan kode hijau (kanvas): potongan nyata dari produk — nama model asli, bidang yang dibuang, ZDR, struk.
+  // Lapisan PALING BAWAH (anak body, z 0) di belakang hantu 3D & konten. Animasi HANYA di talang kiri & kanan
+  // (di luar lebar konten), jadi tidak pernah menimpa judul atau maskot.
+  //  Kiri "IN": potongan permintaan naik; di garis filter GHOSTKEY, potongan identitas (wallet/IP/device/user) pecah
+  //  jadi piksel, hanya QUESTION yang lolos.  Kanan "OUT": struk turun; di garis cek, tiap baris dapat cap ✓.
   const w = document.createElement('div');
   w.className = 'hero-world'; w.setAttribute('aria-hidden', 'true');
-  w.innerHTML = '<canvas class="hw-code"></canvas><i class="hw-fade"></i>';
+  w.innerHTML = '<canvas class="hw-code"></canvas>';
   document.body.prepend(w);
   const cv = $('canvas', w), g = cv.getContext('2d');
+  const DPR = Math.min(2, devicePixelRatio || 1);
+  let W = 0, H = 0, gut = 0, ok = false;
+  let FONT = '400 9px Silkscreen, monospace', FONT2 = '400 10px "IBM Plex Mono", monospace';
   const place = () => {
-    const r = hero.getBoundingClientRect();
-    w.style.top = `${Math.max(0, r.top + scrollY - 60)}px`; w.style.height = `${r.height + 60}px`;
-    cv.width = Math.round(w.clientWidth); cv.height = Math.round(w.clientHeight);
-    cols = null;
+    const r = hero.getBoundingClientRect(), wrap = $('.wrap', hero)?.getBoundingClientRect();
+    w.style.top = `${Math.max(0, r.top + scrollY)}px`; w.style.height = `${r.height}px`;
+    W = w.clientWidth; H = w.clientHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    gut = wrap ? Math.floor(wrap.left) - 14 : 0;       // lebar talang kiri (= kanan)
+    ok = gut >= 96;                                      // terlalu sempit → tidak digambar sama sekali
+    const big = gut >= 220;
+    FONT = `400 ${big ? 10 : 9}px Silkscreen, monospace`; FONT2 = `400 ${big ? 12 : 10}px "IBM Plex Mono", monospace`;
   };
-  // kosakata: kode/angka yang benar-benar ada di GHOSTKEY
-  const ids = models.map((m) => m.id).filter(Boolean);
-  const WORDS = ['zdr:true', 'wallet✕', 'ip✕', 'device✕', 'user✕', 'usage.cost', 'gen-', '0x', 'receipt', 'merkle_root', 'provider.zdr', 'tokens_in', 'tokens_out', 'sha256',
-    '$0.000206', '4.2ETH', '246', '25%', 'ghost', ...ids.slice(0, 120)];
-  const HEX = '0123456789abcdef';
-  const FS = 14, LH = 18;
-  let cols = null;
-  function build() {
-    const n = Math.ceil(cv.width / FS);
-    cols = Array.from({ length: n }, (_, i) => ({
-      y: Math.random() * -cv.height, v: 0.6 + Math.random() * 1.6, s: '', k: 0,
-      a: 0.25 + Math.random() * 0.75, word: Math.random() < 0.6,
-    }));
+  place(); addEventListener('resize', place); setTimeout(place, 900);
+
+  const sample = (arr) => arr[(Math.random() * arr.length) | 0];
+  const ids = models.filter((m) => !/guard|embed|moderat|-exp/i.test(m.id)).map((m) => m.id.split('/').pop()).filter((x) => x && x.length <= 18);
+  const hex = () => Array.from({ length: 4 }, () => '0123456789abcdef'[(Math.random() * 16) | 0]).join('');
+  const IN = [
+    () => ({ k: 'WALLET', v: `0x${hex()}…${hex()}`, bad: true }), () => ({ k: 'IP', v: `${10 + ((Math.random() * 200) | 0)}.${(Math.random() * 255) | 0}.${(Math.random() * 255) | 0}.${(Math.random() * 255) | 0}`, bad: true }),
+    () => ({ k: 'DEVICE', v: sample(['iPhone 15', 'Pixel 9', 'MacBook', 'Galaxy S25', 'ThinkPad']), bad: true }), () => ({ k: 'USER', v: `id_${hex()}`, bad: true }),
+    () => ({ k: 'QUESTION', v: '▮▮▮▮▮▮', bad: false }), () => ({ k: 'QUESTION', v: '▮▮▮▮', bad: false }),
+  ];
+  const OUT = [
+    () => ({ k: 'MODEL', v: ids.length ? sample(ids) : 'deepseek-v4-flash' }), () => ({ k: 'ZDR', v: 'true' }),
+    () => ({ k: 'COST', v: `$0.000${100 + ((Math.random() * 899) | 0)}`, gold: true }), () => ({ k: 'MATCH', v: 'OpenRouter' }),
+    () => ({ k: 'GEN', v: `gen-${hex()}…` }), () => ({ k: 'STORED', v: 'no text' }),
+  ];
+  const chips = [], bits = [];
+  let lastL = 0, lastR = 0;
+  const filterY = () => H * 0.5, checkY = () => H * 0.52;
+  function spawn(side, t, y0) {
+    // di atas garis filter hanya QUESTION yang boleh terlihat (identitas sudah dibuang)
+    let d = side === 'L' ? sample(IN)() : sample(OUT)();
+    if (side === 'L' && y0 != null && y0 < filterY()) d = IN[4]();
+    const x = side === 'L' ? 12 + Math.random() * Math.max(0, gut - 150) : W - gut + 4 + Math.random() * Math.max(0, gut - 150);
+    chips.push({ side, ...d, x, y: y0 ?? (side === 'L' ? H + 20 : -24), sp: 0.7 + Math.random() * 0.5, born: t, passed: y0 != null && (side === 'L' ? y0 < filterY() : y0 > checkY()), stamp: y0 != null && side === 'R' && y0 > checkY() ? 1 : 0 });
   }
-  function nextChar(c) {
-    if (!c.s || c.k >= c.s.length) { c.s = c.word ? WORDS[(Math.random() * WORDS.length) | 0] : Array.from({ length: 6 + ((Math.random() * 10) | 0) }, () => HEX[(Math.random() * 16) | 0]).join(''); c.k = 0; }
-    return c.s[c.k++];
+  function chip(c, a) {
+    g.font = FONT; const kw = g.measureText(c.k).width; g.font = FONT2;
+    if (c.fit == null) {   // potong nilai supaya chip muat di talang (sekali per chip)
+      let v = c.v; const room = gut - 34 - kw;
+      while (v.length > 2 && g.measureText(v).width > room) v = v.slice(0, -2) + '…';
+      c.fit = v;
+    }
+    const vw = g.measureText(c.fit).width;
+    const wd = Math.min(gut - 20, 16 + kw + vw), h = 20;
+    const col = c.side === 'L' ? (c.bad ? '238,242,239' : '159,240,200') : (c.gold ? '255,210,122' : '159,240,200');
+    g.fillStyle = `rgba(10,12,11,${0.82 * a})`; g.fillRect(c.x, c.y, wd, h);
+    g.strokeStyle = `rgba(${col},${0.35 * a})`; g.lineWidth = 1; g.strokeRect(c.x + 0.5, c.y + 0.5, wd - 1, h - 1);
+    g.fillStyle = `rgba(${col},${0.55 * a})`; g.font = FONT; g.fillText(c.k, c.x + 6, c.y + 13.5);
+    g.fillStyle = `rgba(${col},${0.95 * a})`; g.font = FONT2; g.fillText(c.fit, c.x + 10 + kw, c.y + 14);
+    if (c.stamp) { g.fillStyle = `rgba(159,240,200,${Math.min(1, c.stamp) * a})`; g.font = FONT; g.fillText('✓', c.x + wd + 5, c.y + 14); }
+    c.w = wd; c.h = h;
   }
-  place(); addEventListener('resize', place); setTimeout(place, 800);
-  g.font = `400 ${FS - 2}px "IBM Plex Mono", ui-monospace, monospace`;
+  function shatter(c) {   // potongan identitas pecah jadi kotak piksel yang berhamburan lalu padam
+    for (let yy = 0; yy < c.h; yy += 3) for (let xx = 0; xx < c.w; xx += 3) {
+      if (Math.random() < 0.55) bits.push({ x: c.x + xx, y: c.y + yy, vx: (Math.random() - 0.5) * 1.6, vy: -0.4 - Math.random() * 1.4, life: 1, c: Math.random() < 0.3 ? '159,240,200' : '238,242,239' });
+    }
+  }
+  function rails() {
+    const fy = filterY(), cy = checkY();
+    g.font = FONT;
+    // garis filter kiri
+    g.fillStyle = 'rgba(159,240,200,.55)';
+    for (let x = 10; x < gut - 4; x += 6) g.fillRect(x, fy, 3, 1);
+    g.fillStyle = 'rgba(159,240,200,.7)'; g.fillText('GHOSTKEY FILTER', 12, fy - 6);
+    g.fillStyle = 'rgba(143,154,148,.55)'; g.fillText('IN', 12, 18);
+    // garis cek kanan
+    g.fillStyle = 'rgba(255,210,122,.45)';
+    for (let x = W - gut + 4; x < W - 10; x += 6) g.fillRect(x, cy, 3, 1);
+    g.fillStyle = 'rgba(255,210,122,.7)'; const lbl = 'RECEIPT CHECK'; g.fillText(lbl, W - 12 - g.measureText(lbl).width, cy - 6);
+    g.fillStyle = 'rgba(143,154,148,.55)'; g.fillText('OUT', W - 12 - g.measureText('OUT').width, 18);
+  }
   let last = 0, vis = true;
   new IntersectionObserver(([e]) => { vis = e.isIntersecting; }).observe(hero);
   const frame = (t) => {
     requestAnimationFrame(frame);
-    if (!vis || t - last < 33) return;   // ±30 fps, berhenti saat hero tak terlihat
+    if (!vis || !ok || t - last < 33) return;
     last = t;
-    if (!cols) build();
-    // jejak memudar: lapisi hitam tipis setiap frame
-    g.globalCompositeOperation = 'destination-out';   // pudarkan jejak tanpa menimbun warna hitam (kanvas tetap tembus)
-    g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, 0, cv.width, cv.height);
-    g.globalCompositeOperation = 'source-over';
-    g.font = `400 ${FS - 2}px "IBM Plex Mono", ui-monospace, monospace`;
-    cols.forEach((c, i) => {
-      const x = i * FS;
-      const ch = nextChar(c);
-      // kepala terang (mint pucat), badan mint redup; sebagian kecil emas untuk angka biaya
-      const gold = c.s && c.s[0] === '$';
-      g.fillStyle = gold ? `rgba(255,210,122,${0.85 * c.a})` : `rgba(214,255,234,${0.95 * c.a})`;
-      g.fillText(ch, x, c.y);
-      g.fillStyle = gold ? `rgba(255,210,122,${0.35 * c.a})` : `rgba(159,240,200,${0.45 * c.a})`;
-      g.fillText(ch, x, c.y - LH);
-      c.y += LH * c.v * 0.55;
-      if (c.y > cv.height + 40) { c.y = Math.random() * -200; c.v = 0.6 + Math.random() * 1.6; c.a = 0.25 + Math.random() * 0.75; c.word = Math.random() < 0.6; c.s = ''; }
-    });
+    g.clearRect(0, 0, W, H);
+    rails();
+    if (t - lastL > 900 + Math.random() * 700) { spawn('L', t); lastL = t; }
+    if (t - lastR > 1100 + Math.random() * 800) { spawn('R', t); lastR = t; }
+    const fy = filterY(), cy = checkY();
+    for (let i = chips.length - 1; i >= 0; i--) {
+      const c = chips[i];
+      if (c.side === 'L') {
+        c.y -= c.sp * 1.6;
+        if (!c.passed && c.y < fy) { c.passed = true; if (c.bad) { chip(c, 1); shatter(c); chips.splice(i, 1); continue; } }
+        const a = Math.min(1, (H + 20 - c.y) / 80) * Math.min(1, c.y / 120);
+        if (c.y < -30) { chips.splice(i, 1); continue; }
+        chip(c, Math.max(0, a));
+      } else {
+        c.y += c.sp * 1.3;
+        if (!c.passed && c.y > cy) { c.passed = true; c.stamp = 0.01; }
+        if (c.stamp && c.stamp < 1) c.stamp += 0.08;
+        const a = Math.min(1, (c.y + 24) / 80) * Math.min(1, (H - c.y) / 120);
+        if (c.y > H + 30) { chips.splice(i, 1); continue; }
+        chip(c, Math.max(0, a));
+      }
+    }
+    for (let i = bits.length - 1; i >= 0; i--) {
+      const b = bits[i]; b.x += b.vx; b.y += b.vy; b.vy += 0.03; b.life -= 0.035;
+      if (b.life <= 0) { bits.splice(i, 1); continue; }
+      g.fillStyle = `rgba(${b.c},${(b.life * 0.8).toFixed(3)})`; g.fillRect(b.x, b.y, 2, 2);
+    }
   };
-  if (REDUCE) {   // tanpa animasi: satu bingkai diam
-    build(); for (let k = 0; k < 120; k++) cols.forEach((c, i) => { g.fillStyle = 'rgba(159,240,200,0.25)'; g.fillText(nextChar(c), i * FS, (c.y = (c.y + LH) % cv.height)); });
-    return;
-  }
+  if (REDUCE) { place(); if (ok) rails(); return; }
+  // isi talang sejak awal supaya tidak kosong saat halaman dibuka
+  for (let k = 0; k < 7; k++) { spawn('L', 0, H * (0.15 + k * 0.12)); spawn('R', 0, H * (0.06 + k * 0.13)); }
   requestAnimationFrame(frame);
 }
 

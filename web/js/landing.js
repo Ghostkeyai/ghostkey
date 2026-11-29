@@ -435,11 +435,43 @@ async function setupKeytag() {
     btn.classList.add('done'); btn.querySelector('.cp').textContent = 'Copied';
     clearTimeout(btn._t); btn._t = setTimeout(() => { btn.classList.remove('done'); btn.querySelector('.cp').textContent = 'Copy'; }, 1800);
   };
-  $('#kt-line').innerHTML = `Before you buy, match the start <b>${esc(head)}</b> and the end <b>${esc(tail)}</b> with our pinned post on X.`;
+  $('#kt-line').innerHTML = V2 ? `Match the start <b>${esc(head)}</b> and end <b>${esc(tail)}</b> with our pinned post before you buy.`
+    : `Before you buy, match the start <b>${esc(head)}</b> and the end <b>${esc(tail)}</b> with our pinned post on X.`;
+  if (V2) {
+    // v2: tombol beli emas selebar kartu + baris tautan tersegmen (tidak patah baris) + pita angka live
+    $('#kt-actions').innerHTML = `<a class="kt-buy" href="https://www.ponsfamily.com/launchpad/${lc}" target="_blank" rel="noopener"><span>Buy $GHOST on Pons</span><span class="ar">→</span></a>
+      <nav class="kt-seg" aria-label="$GHOST links">
+        <a href="https://dexscreener.com/robinhood/${lc}" target="_blank" rel="noopener">Chart<span>↗</span></a>
+        <a href="${EXPLORER}/token/${ca}" target="_blank" rel="noopener">Blockscout<span>↗</span></a>
+        <a href="/graduation">Diplomas<span>→</span></a>
+      </nav>`;
+    ktStats();
+    return;
+  }
   $('#kt-actions').innerHTML = `<a class="kt-buy" href="https://www.ponsfamily.com/launchpad/${lc}" target="_blank" rel="noopener">Buy on Pons<span class="ar">→</span></a>`
     + `<a class="kt-link" href="https://dexscreener.com/robinhood/${lc}" target="_blank" rel="noopener">Chart<span class="ar">↗</span></a>`
     + `<a class="kt-link" href="/graduation">Graduated Nov 28 · diplomas<span class="ar">→</span></a>`
     + `<a class="kt-link" href="${EXPLORER}/token/${ca}" target="_blank" rel="noopener">Blockscout<span class="ar">↗</span></a>`;
+}
+// Pita angka live di kartu CA (v2): likuiditas terkunci (DexScreener, pool asli), dompet yang dibayar jam terakhir,
+// dan pajak kreator. Tanpa harga/market cap. Gagal baca → sel itu menampilkan tanda strip, bukan angka karangan.
+const V4_POOL = '0x7c3313af08e0e6c346a11149aad3629c5f3c7d78e3fc22e63e22642e3b6018f4';
+async function ktStats() {
+  const line = $('#kt-line');
+  if (!line || $('.kt-stats')) return;
+  const box = document.createElement('div');
+  box.className = 'kt-stats';
+  box.innerHTML = `<div><b id="kt-liq">—</b><span>Liquidity, locked</span></div><div><b id="kt-paid">—</b><span>Wallets paid last hour</span></div><div><b>2%</b><span>Creator tax, fixed</span></div>`;
+  line.after(box);
+  try {
+    const r = await fetch(`https://api.dexscreener.com/latest/dex/pairs/robinhood/${V4_POOL}`).then((x) => x.json());
+    const liq = r?.pairs?.[0]?.liquidity?.usd ?? r?.pair?.liquidity?.usd;
+    if (liq) $('#kt-liq').textContent = '$' + (liq >= 1000 ? (liq / 1000).toFixed(1) + 'K' : Math.round(liq));
+  } catch {}
+  try {
+    const st = await api('/api/stats');
+    if (st?.lastHour?.entries) $('#kt-paid').textContent = int(st.lastHour.entries);
+  } catch {}
 }
 
 // ============ angka live ============
