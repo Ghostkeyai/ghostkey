@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { classifyRequest, REQ_HINT } from './requests.mjs';
+import { makeDmChat } from './dmchat.mjs';
 const TOKEN = process.env.GUARD_TOKEN;
 if (!TOKEN) { console.error('GUARD_TOKEN kosong'); process.exit(1); }
 const API = `https://api.telegram.org/bot${TOKEN}/`;
@@ -164,6 +165,7 @@ async function onJoin(msg, user) {
 }
 
 async function onCallback(cq) {
+  if (String(cq.data || '').startsWith('dm:')) return DM.onCallback(cq);
   const [kind, uid] = String(cq.data || '').split(':');
   const chatId = cq.message?.chat?.id;
   if (kind !== 'ok' || !chatId) return tg('answerCallbackQuery', { callback_query_id: cq.id });
@@ -218,7 +220,7 @@ async function onMessage(msg) {
       help: 'Commands: /ca (official contract) · /site · /proof · /x · /request your idea\nAdmins never DM first.',
       start: 'Commands: /ca (official contract) · /site · /proof · /x\nAdmins never DM first.',
     };
-    if (R[cmd]) { await tg('sendMessage', { chat_id: chatId, text: R[cmd], parse_mode: 'HTML', disable_web_page_preview: true, reply_to_message_id: msg.message_id, allow_sending_without_reply: true }); return; }
+    if (R[cmd] && !(msg.chat.type === 'private' && (cmd === 'start' || cmd === 'help'))) { await tg('sendMessage', { chat_id: chatId, text: R[cmd], parse_mode: 'HTML', disable_web_page_preview: true, reply_to_message_id: msg.message_id, allow_sending_without_reply: true }); return; }
     // /request <usulan> — semua member; selalu dijawab
     if (cmd === 'request') {
       const body = text.replace(/^\/request(@\w+)?\s*/i, '').trim();
@@ -233,13 +235,14 @@ async function onMessage(msg) {
     }
   }
   if (msg.chat.type === 'private') {
-    if (/^\/(start|owner|laporan)\b/i.test(text) && await isAdmin(ALERT_CHAT, from.id)) {
+    if (/^\/(start|owner|laporan)\b/i.test(text) && !/^\/start\s+c_/.test(text) && await isAdmin(ALERT_CHAT, from.id)) {
       STATE.owners = [...new Set([...(STATE.owners || []), from.id])]; saveState();
       await tg('sendMessage', { chat_id: chatId, text: 'Siap. Mulai sekarang laporan grup GHOSTKEY kukirim ke sini: usulan member yang bagus, setiap pembagian Ghost Credit, spam/penipu yang dihapus, dan kalau ada masalah. Ketik /diam untuk berhenti.' });
       return;
     }
     if (/^\/diam\b/i.test(text)) { STATE.owners = (STATE.owners || []).filter((x) => x !== from.id); saveState(); await tg('sendMessage', { chat_id: chatId, text: 'Oke, laporan dihentikan. Ketik /laporan untuk menyalakan lagi.' }); return; }
-    if (isCaAsk(text)) return caReply(msg);
+    if (isCaAsk(text) && !DM.connected(from.id)) return caReply(msg);
+    if (await DM.onPrivate(msg, text)) return;
     if (shouldAnswer(msg, text)) await agentReply(msg, text);
     return;
   }
@@ -354,6 +357,8 @@ async function ownerNote(text) {
   if (++noteHour.n > 40) return;                                   // pagu 40 laporan / jam
   for (const id of STATE.owners || []) await tg('sendMessage', { chat_id: id, text: String(text).slice(0, 3500), disable_web_page_preview: true });
 }
+// mode Telegram (chat model lewat DM) — isi obrolan tidak pernah masuk chatlog
+const DM = makeDmChat({ tg, SITE_API, stateDir: dirname(STATE_FILE), esc, ownerNote: (t) => ownerNote(t) });
 const CHATLOG = join(dirname(STATE_FILE), 'chatlog.json');
 let chatlog = []; try { chatlog = JSON.parse(readFileSync(CHATLOG, 'utf8')); } catch {}
 function logChat(from, text) {
@@ -668,6 +673,18 @@ await tg('setMyCommands', { commands: [
   { command: 'x', description: 'GHOSTKEY on X' },
   { command: 'request', description: 'Suggest a feature (reviewed and logged)' },
 ] });
+// menu DM: mode Telegram (chat dengan model) + deskripsi yang jujur soal privasi
+await tg('setMyCommands', { scope: { type: 'all_private_chats' }, commands: [
+  { command: 'start', description: 'Connect your GHOSTKEY account' },
+  { command: 'model', description: 'Pick a model' },
+  { command: 'new', description: 'Fresh chat (forget context)' },
+  { command: 'balance', description: 'Balance, free messages, key limit' },
+  { command: 'privacy', description: 'What Telegram and we can see' },
+  { command: 'disconnect', description: 'Delete your key from this bot' },
+  { command: 'ca', description: 'Official $GHOST contract address' },
+] });
+await tg('setMyShortDescription', { short_description: 'Chat with 200+ AI models from Telegram, billed to your GHOSTKEY account. Convenient, not private.' });
+await tg('setMyDescription', { description: 'GHOSTKEY in Telegram: chat with 200+ zero-retention AI models, billed to your GHOSTKEY account at OpenRouter\'s price.\n\nConvenient, not private: Telegram can read chats with bots. For private chats use ghostkeyai.com/app.\n\nPress Start, then Connect my account.' });
 
 // ---------- Saldo OpenRouter: lapor ke pemilik saat menipis ----------
 // Sisa = yang terkecil dari (saldo akun) dan (sisa batas kunci). Lapor sekali per tingkat (OR_LOW_USD bawaan 5, lalu 2),

@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-30-telegram-mode",
+    "date": "2026-11-30",
+    "title": "GHOSTKEY in Telegram",
+    "what": "From the roadmap: chat with 200+ models in a DM with @ghostkeyai_bot, billed to your account at the same price. Press Connect Telegram on your account page and the bot opens already connected, with its own key and a daily limit. /model to switch, /new for a fresh chat, and every answer shows its cost and receipt. Telegram can read bot chats, so this mode is labelled convenient, not private.",
+    "link": "https://ghostkeyai.com/account#telegram",
+    "cta": "Connect Telegram"
+  },
+  {
     "id": "2026-11-29-side-by-side",
     "date": "2026-11-29",
     "title": "Side-by-side answers",

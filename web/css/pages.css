@@ -102,3 +102,9 @@ main { flex: 1; }
   .head-stats { width: 100%; }
   .head-stats > div { flex: 1; min-width: 0; padding: 12px 14px; }
 }
+
+/* Akun → Telegram */
+#telegram .tg-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 18px; }
+#telegram .tg-row .field { width: 150px; }
+#telegram .tg-go { margin-top: 14px; display: grid; gap: 10px; justify-items: start; }
+#telegram .tg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--mint); margin-right: 8px; vertical-align: 1px; }

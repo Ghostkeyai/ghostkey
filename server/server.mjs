@@ -1,6 +1,6 @@
 // Server GHOSTKEY: API + halaman statis web/. Jalankan: node server/server.mjs  (port bawaan 4877)
 import http from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { config, ROOT, microToUsd, usdToMicro } from './config.mjs';
@@ -232,6 +232,33 @@ r.post('/api/me/apikey/revoke', async (req, res) => {
   const { prefix } = await readJson(req);
   return revokeApiKey(a.id, prefix) ? { ok: true } : [404, { error: 'not_found' }];
 });
+// ---------- Telegram: chat lewat DM bot ----------
+// Akun membuat kunci khusus berlabel "Telegram" (bawaan batas $1/hari) + kode sekali pakai (15 mnt) yang dibuka bot
+// lewat t.me/<bot>?start=c_<kode>. Kunci tidak pernah muncul di URL; satu kunci Telegram per akun (tautan baru mencabut yang lama).
+const tgCodes = new Map();
+const TG_LABEL = 'Telegram';
+r.post('/api/me/telegram', async (req, res) => {
+  const a = needAuth(req, res); if (!a) return;
+  if (!rateLimit(`tg:${a.id}`, 10, 3600_000)) return [429, { error: 'slow_down' }];
+  const b = await readJson(req).catch(() => ({}));
+  const old = listApiKeys(a.id).filter((k) => k.label === TG_LABEL);
+  for (const k of old) revokeApiKey(a.id, k.prefix);
+  const k = createApiKey(a.id, { label: TG_LABEL, dailyCapUsd: b.dailyCapUsd === null ? null : (b.dailyCapUsd ?? 1) });
+  if (k.error) return [400, k];
+  for (const [c, v] of tgCodes) if (v.exp < Date.now()) tgCodes.delete(c);
+  const code = randomBytes(18).toString('base64url');
+  tgCodes.set(code, { key: k.apiKey, exp: Date.now() + 15 * 60_000 });
+  return { link: `https://t.me/${config.tgBot}?start=c_${code}`, bot: config.tgBot, replaced: old.length, key: k.key };
+});
+// Bot menukar kode → kunci. Kode 144 bit, sekali pakai, kedaluwarsa 15 menit.
+r.post('/api/telegram/claim', async (req) => {
+  if (!rateLimit(`tgc:${clientIp(req)}`, 60, 60_000)) return [429, { error: 'slow_down' }];
+  const code = String((await readJson(req).catch(() => ({}))).code || '');
+  const v = tgCodes.get(code); tgCodes.delete(code);
+  if (!v || v.exp < Date.now()) return [404, { error: 'expired', message: 'This link was used or is older than 15 minutes. Make a new one on your account page.' }];
+  return { apiKey: v.key };
+});
+
 const usageRow = (u) => ({ at: u.created_at, model: u.model, tokensIn: u.tokens_in, tokensOut: u.tokens_out, costUsd: microToUsd(u.cost_micro), source: u.source, generationId: u.gen_id || null });
 // CSV semua pemakaian akun ini (tanpa isi pesan): bisa dicocokkan baris per baris lewat /api/receipt/<generation_id>
 const csvCell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
@@ -333,6 +360,21 @@ r.get('/v1/models', async () => ({
     pricing: { prompt_per_million: m.in, completion_per_million: m.out }, zdr: true, zdr_providers: m.zdrProviders,
     ...(m.confidential ? { confidential: { tee: m.confidential.tee, provider: m.confidential.provider, attestation: m.confidential.report, verify: m.confidential.verify } } : {}) })),
 }));
+// Info kunci yang dipakai (untuk bot / skrip): saldo, jatah gratis, batas harian. Tanpa isi apa pun.
+r.get('/v1/key', async (req) => {
+  const auth = resolveBearer(req);
+  if (auth.error === 'key_expired') return [401, { error: { message: errText('key_expired'), code: 'key_expired' } }];
+  if (!auth.account) return [401, { error: { message: 'Missing or invalid API key. Create one at /account.', code: 'invalid_api_key' } }];
+  const { account, key } = auth;
+  const holder = await isHolder(account);
+  const kv = listApiKeys(account.id).find((k) => k.prefix === key.prefix) || {};
+  return {
+    prefix: key.prefix, label: kv.label || null, dailyCapUsd: kv.dailyCapUsd ?? null, spentTodayUsd: kv.spentTodayUsd ?? 0, expiresAt: kv.expiresAt || null,
+    balanceUsd: microToUsd(account.balance_micro - account.held_micro), holder: !!holder,
+    freeLeft: holder ? freeLeft(holderClientId(account.id, 'api'), config.holderFreePerDay) : freeLeft(apiClientId(account.id), config.freeApiCalls),
+    freePerDay: holder ? config.holderFreePerDay : null,
+  };
+});
 r.post('/v1/chat/completions', async (req, res) => {
   const auth = resolveBearer(req);
   if (auth.error === 'key_expired') return [401, { error: { message: errText('key_expired'), code: 'key_expired' } }];

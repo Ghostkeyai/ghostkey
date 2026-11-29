@@ -17,11 +17,12 @@ export const ROADMAP = {
     'Web search, off by default, one message at a time: Exa through OpenRouter, sources listed, $0.007 per search, the screen says Exa keeps its own logs',
     'Chat basics: search all chats (Cmd/Ctrl+K), edit and regenerate with a fresh receipt, Ghost mode (a chat that is never saved), shortcuts, Markdown export',
     'My Ghost Credit panel on /token: next-run estimate, share and rank, progress to 100K, credit shown as messages',
-    'Side-by-side answers: two or three models answer the same question, each with its own receipt and cost (Compare in the chat)'],
+    'Side-by-side answers: two or three models answer the same question, each with its own receipt and cost (Compare in the chat)',
+    'Telegram mode: chat with 200+ models in a DM with @ghostkeyai_bot, connected in one click from the account page, labelled convenient, not private'],
   next: [],
   later: ['Private image generation (zero-retention models only)', 'Encrypted chat history export, then cross-device sync',
     'Voice input through audio models', 'Team workspaces',
-    'Holders suggest which models to add', 'Use GHOSTKEY from Telegram DMs (labelled as not private)'],
+    'Holders suggest which models to add'],
 };
 
 // pesan yang mungkin berisi usulan (saringan murah sebelum memanggil model)

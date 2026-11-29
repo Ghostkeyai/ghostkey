@@ -77,6 +77,8 @@ export const config = {
   apiRpm: num('API_RPM', 120),
   holderApiRpm: num('HOLDER_API_RPM', 600),
 
+  tgBot: env('TG_BOT', 'ghostkeyai_bot'),   // username bot Telegram (chat lewat DM)
+
   // Tautan publik
   links: {
     x: env('LINK_X', ''),   // kosong sampai akun X benar-benar dibuat (jangan tautkan handle yang belum dimiliki)

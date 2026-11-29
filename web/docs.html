@@ -50,7 +50,7 @@
     <div class="wrap side-layout">
       <nav class="side-nav" id="toc" aria-label="On this page">
         <a href="#quickstart">Quickstart</a><a href="#auth">API keys</a><a href="#endpoints">Endpoints</a><a href="#models">Models</a>
-        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a>
+        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#telegram">Telegram</a>
         <a href="#ghost-credit">Ghost Credit</a><a href="#terms">Terms</a><a href="#privacy">Privacy policy</a>
       </nav>
       <div class="doc">
@@ -152,6 +152,15 @@
           <p>Every request goes to OpenRouter with GHOSTKEY's own key, shared by all users. We remove your IP address, device, cookies, wallet address, account ID and the <code class="inline">user</code> field.</p>
           <p>We add <code class="inline">provider: {"zdr": true, "data_collection": "deny"}</code> to every request. Zero Data Retention means the provider keeps nothing after answering. OpenRouter publishes the <a class="link" href="https://openrouter.ai/api/v1/endpoints/zdr" target="_blank" rel="noopener">list of ZDR providers</a>.</p>
           <p>See it for yourself in the <a class="link" href="/privacy#inspector">inspector</a>, or call <code class="inline">POST /api/inspect</code> with your own request.</p>
+        </section>
+
+        <section id="telegram">
+          <h2>Telegram mode</h2>
+          <p>Chat with the same models in a DM with <a class="link" href="https://t.me/ghostkeyai_bot" target="_blank" rel="noopener">@ghostkeyai_bot</a>, billed to your account at the same price.</p>
+          <p><b>Connect.</b> On your <a class="link" href="/account#telegram">account page</a>, press <b>Connect Telegram</b>. We make a separate API key named "Telegram" with a daily limit ($1 unless you change it) and open the bot with a one-time code in the link. The bot swaps that code for the key; the code works once and expires after 15 minutes, so the key itself never appears in a URL. A new link revokes the old Telegram key. If you prefer, send <code class="inline">/connect gk_live_…</code> with a key you made yourself; the bot deletes that message right away.</p>
+          <p><b>Commands.</b> <code class="inline">/model</code> pick a model, <code class="inline">/new</code> start fresh, <code class="inline">/balance</code> balance, free messages and key limit, <code class="inline">/privacy</code> who sees what, <code class="inline">/disconnect</code> delete your key from the bot. Every answer ends with the model, its exact cost and what is left, plus a link to its receipt.</p>
+          <p><b>Free messages.</b> The bot calls the API with your key, so the API allowance applies: 10 free calls for a new account on low-cost models, 30 a day for holders of 100,000 $GHOST.</p>
+          <p><b>Who sees what.</b> This mode is convenient, not private. Telegram can read chats with bots. From the bot onward it is the same route as the web app: no wallet, IP, Telegram name or ID reaches the model, and providers keep nothing. The bot keeps your last 16 messages in memory only so the model has context; they are gone after 30 quiet minutes, <code class="inline">/new</code>, or a restart. The bot stores your key and chosen model, nothing else. Text only for now: files and images stay in the web app.</p>
         </section>
 
         <section id="ghost-credit">

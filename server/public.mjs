@@ -38,6 +38,7 @@ export function configData() {
     minTokens: config.holderMinTokens,
     freeMessages: config.freeMessages,
     freeApiCalls: config.freeApiCalls,
+    tgBot: config.tgBot,
     freeMaxOutPerM: config.freeMaxOutPerM,
     freeMaxTokens: config.freeMaxTokens,
     holderFreePerDay: config.holderFreePerDay,

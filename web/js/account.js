@@ -26,6 +26,7 @@ async function init() {
   bindTopup();
   renderKey();
   renderCurl();
+  renderTelegram();
   renderCredit();
   renderExport();
   if (acct) {
@@ -419,12 +420,68 @@ async function saveKeyForm(f) {
     keyForm = null;
     const fresh = await me(true);
     if (fresh) acct = fresh;
-    renderKey(); renderCurl();
+    renderKey(); renderCurl(); renderTelegram();
   } catch (e) {
     btn.disabled = false;
     const m = { bad_cap: 'Daily limit must be between $0.01 and $10,000.', bad_expiry: 'Pick an expiry within one year.', too_many_keys: 'You already have 5 keys. Revoke one first.' }[e.body?.error || e.message];
     toast(e.status === 401 ? 'Session ended. Sign in again.' : m || `Could not save: ${e.message}`);
   }
+}
+
+// ---------- Telegram: tautan sekali pakai ke bot (kunci tidak pernah lewat URL) ----------
+let tgLink = null;
+function renderTelegram() {
+  const el = $('#tg-body');
+  if (!el) return;
+  const bot = cfg.tgBot || 'ghostkeyai_bot';
+  if (!acct) {
+    el.innerHTML = `<div class="panel-h">${pix('ghost', 18)} Telegram mode</div>
+      <p class="body-p" style="margin-top:8px">Sign in, press Connect, and Telegram opens already connected. Free messages work there too: ${int(cfg.freeApiCalls ?? 10)} for a new account, 30 a day for holders of 100,000 $GHOST.</p>
+      <div style="margin-top:18px"><button class="btn small" data-signin type="button">Sign in to connect</button></div>`;
+    el.querySelector('[data-signin]').onclick = doSignIn;
+    return;
+  }
+  const k = keyList().find((x) => x.label === 'Telegram');
+  let html = `<div class="panel-h">${pix('ghost', 18)} Telegram mode</div>`;
+  if (tgLink) {
+    html += `<div class="tg-go">
+        <a class="btn" href="${esc(tgLink)}" target="_blank" rel="noopener">Open @${esc(bot)} in Telegram</a>
+        <p class="hint">Press <b>Start</b> in the chat. The link works once and expires in 15 minutes. It carries a one-time code, not your key.</p>
+      </div>`;
+  } else if (k) {
+    html += `<p class="body-p" style="margin-top:8px"><span class="tg-dot"></span>Telegram key <span class="mono">${esc(k.prefix)}…</span> is active.</p>
+      ${capHtml(k)}
+      <p class="hint" style="margin-top:10px">Already connected in Telegram? Just message @${esc(bot)}. A new link replaces this key, so the old chat stops.</p>`;
+  } else {
+    html += `<p class="body-p" style="margin-top:8px">One click makes a separate API key named "Telegram" with a daily limit, then opens the bot connected. No key to copy.</p>`;
+  }
+  if (!tgLink) {
+    html += `<div class="tg-row">
+        <div class="field"><label for="tg-cap">Daily limit (USD)</label><input class="input mono" id="tg-cap" inputmode="decimal" value="${k?.dailyCapUsd ?? '1.00'}"></div>
+        <button class="btn small" id="tg-make" type="button">${k ? 'Make a new link' : 'Connect Telegram'}</button>
+        ${k ? `<button class="btn small ghost" type="button" data-revoke="${esc(k.prefix)}">Disconnect</button>` : ''}
+      </div>`;
+  }
+  el.innerHTML = html;
+  const mk = $('#tg-make', el);
+  if (mk) mk.onclick = async () => {
+    const raw = $('#tg-cap', el).value.trim().replace(/^\$/, '');
+    const cap = raw === '' ? null : Number(raw);
+    if (cap != null && (!Number.isFinite(cap) || cap < 0.01)) return toast('Daily limit must be at least $0.01, or empty for none');
+    mk.disabled = true;
+    try {
+      const r = await api('/api/me/telegram', { method: 'POST', body: { dailyCapUsd: cap } });
+      tgLink = r.link;
+      const fresh = await me(true); if (fresh) acct = fresh;
+      renderTelegram(); renderKey();
+      window.open(tgLink, '_blank', 'noopener');
+    } catch (e) {
+      mk.disabled = false;
+      toast(e.body?.error === 'too_many_keys' ? 'You already have 5 keys. Revoke one first.' : e.status === 401 ? 'Session ended. Sign in again.' : `Could not make a link: ${e.message}`);
+    }
+  };
+  const rv = el.querySelector('[data-revoke]');
+  if (rv) rv.onclick = () => revokeKey(rv);
 }
 
 // Cabut kunci: konfirmasi dua langkah (tanpa dialog bawaan browser)
@@ -440,7 +497,7 @@ async function revokeKey(btn) {
     acct.apiKeys = keyList().filter((k) => k.prefix !== btn.dataset.revoke);
     if (newKey && newKey.startsWith(btn.dataset.revoke)) newKey = null;
     if (keyForm === btn.dataset.revoke) keyForm = null;
-    renderKey(); renderCurl();
+    renderKey(); renderCurl(); renderTelegram();
     toast('Key revoked');
   } catch (e) {
     btn.disabled = false;
