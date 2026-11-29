@@ -343,7 +343,8 @@ async function caReply(msg) {
 // ---------- request member: catat, nilai, hitung suara (status di STATE_DIRECTORY, bertahan sesudah restart) ----------
 const say = (msg, text) => tg('sendMessage', { chat_id: msg.chat.id, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_to_message_id: msg.message_id, allow_sending_without_reply: true });
 const STATE_FILE = join(process.env.STATE_DIRECTORY || join(process.cwd(), 'data-guard'), 'state.json');
-let STATE = { requests: [], roadmapVotes: {}, announced: null, nextN: 1, kitSent: [] };
+// gradAnnounced: true — $GHOST sudah lulus & diumumkan 28 Nov 21:14 UTC; jangan diumumkan ulang saat restart
+let STATE = { requests: [], roadmapVotes: {}, announced: null, nextN: 1, kitSent: [], gradAnnounced: true };
 try { STATE = { ...STATE, ...JSON.parse(readFileSync(STATE_FILE, 'utf8')) }; } catch {}
 function saveState() { try { mkdirSync(dirname(STATE_FILE), { recursive: true }); writeFileSync(STATE_FILE, JSON.stringify(STATE, null, 1)); } catch (e) { console.warn('[state]', e.message); } }
 // ---------- laporan ke pemilik (DM) + catatan obrolan grup ----------
@@ -786,15 +787,91 @@ async function buyWatcher() {
         }
         from = to + 1;
       }
-      // graduasi: umumkan sekali, lalu berhenti memantau curve (perdagangan pindah ke Uniswap v4)
+      // graduasi: umumkan SEKALI (tersimpan di STATE, tidak terulang saat restart), lalu pindah ke pemantau pool Uniswap v4
       if (!gradAnnounced && BigInt(await rpc('eth_call', [{ to: curve, data: SEL_GRAD }, 'latest'])) === 1n) {
         gradAnnounced = true;
-        await tg('sendMessage', { chat_id: ALERT_CHAT, parse_mode: 'HTML', disable_web_page_preview: true,
-          text: `🎓 <b>$GHOST graduated.</b>\n\nThe Pons curve hit 4.2 ETH. Liquidity moved to Uniswap v4 and is locked. Same CA, and the 2% creator tax keeps funding Ghost Credit every hour.\n\n<a href="https://dexscreener.com/robinhood/${ca}">Chart</a> · <a href="https://ghostkeyai.com/token">Ghost Credit</a>` });
-        console.log('[buy] curve lulus — pemantau curve berhenti');
-        return;
+        if (!STATE.gradAnnounced) {
+          STATE.gradAnnounced = true; saveState();
+          await tg('sendMessage', { chat_id: ALERT_CHAT, parse_mode: 'HTML', disable_web_page_preview: true,
+            text: `🎓 <b>$GHOST graduated.</b>\n\nThe Pons curve hit 4.2 ETH. Liquidity moved to Uniswap v4 and is locked. Same CA, and the 2% creator tax keeps funding Ghost Credit every hour.\n\n<a href="https://dexscreener.com/robinhood/${ca}">Chart</a> · <a href="https://ghostkeyai.com/token">Ghost Credit</a>` });
+        }
+        console.log('[buy] curve lulus — pindah ke pemantau pool Uniswap v4');
+        return poolWatcher(ca);
       }
     } catch (e) { console.warn('[buy]', e.message); }
+    await sleep(10_000);
+  }
+}
+// ---------- Notifikasi buy $GHOST di pool Uniswap v4 (sesudah graduasi) ----------
+// Semua pool v4 hidup di satu PoolManager; event Swap(id, sender, amount0, amount1, sqrtPriceX96, liquidity, tick, fee).
+// Pool $GHOST/ETH: currency0 = ETH (alamat 0), currency1 = $GHOST. Tanda amount dari sisi penukar (dicek dari tx asli
+// 29 Nov): BUY = amount0 < 0 (ETH dibayar), amount1 > 0. Pembeli = pengirim transaksi (sender event = router).
+// Alamat & id pool dari transaksi graduasi 0xc1b350dc… (blok 125,296,994).
+const V4_PM = (process.env.V4_POOL_MANAGER || '0x8366a39cc670b4001a1121b8f6a443a643e40951').toLowerCase();
+const V4_POOL = (process.env.V4_POOL_ID || '0x7c3313af08e0e6c346a11149aad3629c5f3c7d78e3fc22e63e22642e3b6018f4').toLowerCase();
+const TOPIC_SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
+const TOPIC_TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const i256 = (h) => { let v = BigInt('0x' + h); if (v >= 1n << 255n) v -= 1n << 256n; return v; };
+async function poolWatcher(ca) {
+  const CAl = ca.toLowerCase();
+  let from = STATE.poolFrom || null;
+  console.log('[buy] memantau pool v4', V4_POOL.slice(0, 10), 'mulai blok', from ?? 'terbaru');
+  for (;;) {
+    try {
+      const head = Number(await rpc('eth_blockNumber', []));
+      if (from == null || head - from > 20_000) from = head + 1;   // jangan mengejar tumpukan lama setelah mati lama
+      if (head >= from) {
+        const to = Math.min(head, from + 4999);
+        const logs = await rpc('eth_getLogs', [{ address: V4_PM, topics: [TOPIC_SWAP, V4_POOL], fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16) }]);
+        const buys = logs.map((l) => { const w = l.data.slice(2).match(/.{64}/g); return { l, a0: i256(w[0]), a1: i256(w[1]), sqrtP: BigInt('0x' + w[2]) }; })
+          .filter((x) => x.a0 < 0n && x.a1 > 0n && (0n - x.a0) >= BUY_MIN_WEI);
+        if (buys.length) {
+          const f = await siteFees();
+          const px = f?.ethUsd || null;
+          let sup = null;
+          try { sup = Number(BigInt(await rpc('eth_call', [{ to: ca, data: SEL_SUPPLY }, 'latest']))) / 1e18; } catch {}
+          const buttons = { inline_keyboard: [
+            [{ text: 'Buy on Pons', url: `https://ponsfamily.com/launchpad/${CAl}` }, { text: 'Chart', url: `https://dexscreener.com/robinhood/${V4_POOL}` }],
+            [{ text: 'Ghost Credit', url: 'https://ghostkeyai.com/token#check' }, { text: 'Compare models', url: 'https://ghostkeyai.com/app' }],
+            [{ text: 'GHOSTKEY: 200+ AI models, none of you', url: 'https://ghostkeyai.com' }],
+          ] };
+          for (const { l, a0, a1, sqrtP } of buys.slice(-5)) {
+            const ethIn = 0n - a0;
+            const tx = await rpc('eth_getTransactionByHash', [l.transactionHash]);
+            const buyer = String(tx?.from || '0x' + l.topics[2].slice(26)).toLowerCase();
+            // $GHOST bersih yang sampai ke pembeli (sesudah pajak hook); kalau tidak terbaca, pakai jumlah kotor swap
+            let got = a1;
+            try {
+              const r = await rpc('eth_getTransactionReceipt', [l.transactionHash]);
+              const t = r.logs.filter((x) => x.address.toLowerCase() === CAl && x.topics[0] === TOPIC_TRANSFER && ('0x' + x.topics[2].slice(26)).toLowerCase() === buyer);
+              if (t.length) got = t.reduce((acc, x) => acc + BigInt(x.data), 0n);
+            } catch {}
+            // harga dari sqrtPriceX96: (sqrtP/2^96)^2 = $GHOST per ETH
+            const ghostPerEth = (Number(sqrtP) / 2 ** 96) ** 2;
+            const priceEth = ghostPerEth > 0 ? 1 / ghostPerEth : null;
+            const team = TEAM.has(buyer);
+            let fresh = false;
+            try {
+              const prev = BigInt(await rpc('eth_call', [{ to: ca, data: SEL_BALANCE + buyer.slice(2).padStart(64, '0') }, '0x' + (Number(l.blockNumber) - 1).toString(16)]));
+              fresh = prev === 0n;
+            } catch {}
+            const ghosts = '👻'.repeat(Math.max(1, Math.min(20, Math.floor(Number(ethIn) / 1e18 / 0.02))));
+            const usd = (eth) => (px ? `$${fmtUsd(eth * px)}` : null);
+            const text = `<b>${team ? '$GHOST team buyback' : '$GHOST buy'}</b>\n${ghosts}\n\n`
+              + `Spent: <b>${fmtEth(ethIn)} ETH</b>${px ? ` (${usd(Number(ethIn) / 1e18)})` : ''}\n`
+              + `Got: <b>${fmtShort(Number(got) / 1e18)} GHOST</b>\n`
+              + `Wallet: <a href="${SCAN}/address/${buyer}">${shortA(buyer)}</a>${fresh ? ' · new holder' : ''}\n`
+              + (priceEth != null && px ? `Price: $${fmtPrice(priceEth * px)}${sup ? ` · MC $${fmtShort(priceEth * sup * px)}` : ''}\n` : '')
+              + `Venue: Uniswap v4 · liquidity locked by Pons\n`
+              + `<a href="${SCAN}/tx/${l.transactionHash}">View transaction</a>`;
+            await tg('sendMessage', { chat_id: ALERT_CHAT, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: buttons });
+            await sleep(1200);
+          }
+        }
+        from = to + 1;
+        STATE.poolFrom = from; saveState();
+      }
+    } catch (e) { console.warn('[buy:v4]', e.message); }
     await sleep(10_000);
   }
 }
