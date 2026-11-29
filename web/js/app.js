@@ -93,6 +93,31 @@ let webOn = false;           // pencarian web untuk pesan berikutnya saja; mati 
 const DOC_MAX_CHARS = 200_000;      // ≈50k token: batas satu pesan berdokumen (server menolak >400k karakter total)
 const DOC_FREE_CHARS = 100_000;     // tanpa saldo (pesan gratis): ≈25k token
 let persona = null;          // persona untuk chat baru (chat lama membawa salinannya sendiri)
+let ghostOn = false;         // mode hantu: chat sementara, TIDAK PERNAH ditulis ke localStorage; hilang saat pindah/muat ulang
+let editing = null;          // { idx, prevDraft, prevWeb }: pesan pengguna terakhir yang sedang disunting
+
+// Simpan chat ke browser ini, kecuali chat hantu (hanya hidup di memori tab)
+const persist = (c) => { if (c && !c.ghost) store.save(c); };
+
+// Mac → ⌘ / ⇧, lainnya → Ctrl / Shift
+const IS_MAC = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '');
+const MOD = IS_MAC ? '⌘' : 'Ctrl';
+const SHIFT = IS_MAC ? '⇧' : 'Shift';
+const kbd = (...keys) => keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('');
+const keyText = (...keys) => keys.join(IS_MAC ? '' : '+');
+const lastIndex = (list, role) => { for (let i = list.length - 1; i >= 0; i--) if (list[i].role === role) return i; return -1; };
+
+// Ikon piksel lokal yang belum ada di common.js (pena = sunting, panah putar = ulang)
+const ICO = {
+  pen: ['......##', '.....#.#', '....#.#.', '...#.#..', '..#.#...', '.##.....', '###.....', '........'],
+  redo: ['..####.#', '.#....##', '#....###', '#.......', '#.......', '#......#', '.#....#.', '..####..'],
+};
+function ico(name, size = 10) {
+  const rows = ICO[name];
+  let d = '';
+  rows.forEach((row, y) => { let x = 0; while (x < row.length) { if (row[x] !== '#') { x++; continue; } let w = 1; while (row[x + w] === '#') w++; d += `M${x} ${y}h${w}v1h-${w}z`; x += w; } });
+  return `<svg viewBox="0 0 8 8" width="${size}" height="${size}" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
+}
 
 // ---------- Markdown ringan yang aman (escape dulu, baru format) ----------
 function md(text) {
@@ -187,8 +212,17 @@ function setModel(m) {
   $('#m-rate').textContent = `${rate(m.in)} in · ${rate(m.out)} out /1M`;
   // Model Confidential: tautan ke laporan atestasi enclave penyedia (bisa dicek tanpa akun)
   const cf = $('#m-conf');
-  if (cf) { cf.hidden = !m.confidential; if (m.confidential) { cf.href = m.confidential.verify; cf.title = `Runs inside a hardware enclave (${m.confidential.tee}) at ${m.confidential.provider}. Open its attestation.`; } }
-  try { localStorage.setItem(KEY_MODEL, m.id); } catch {}
+  if (cf) {
+    cf.hidden = !m.confidential;
+    if (m.confidential) {
+      cf.href = m.confidential.verify;
+      cf.title = `Confidential: runs inside a hardware enclave (${m.confidential.tee}) at ${m.confidential.provider}. The attestation is a signed report that proves which code runs there. Click to open it.`;
+      cf.setAttribute('aria-label', `Enclave: check the attestation for ${m.name} (opens in a new tab)`);
+    }
+  }
+  $('#model-btn').setAttribute('aria-label', `Model: ${m.name}, zero data retention. Change model`);
+  if (!ghostOn) { try { localStorage.setItem(KEY_MODEL, m.id); } catch {} }   // mode hantu: tidak menulis apa pun ke browser
+  if (editing || chat) refreshActs();
   if (webOn && m.confidential) { webOn = false; renderWeb(); toast('Web search is off: Confidential models keep the request inside the enclave'); }
   if (attached) renderAtt();
 }
@@ -215,7 +249,7 @@ function renderPicker() {
   $('#m-list').innerHTML = shown.length ? shown.map((m) => {
     const prov = m.zdrProviders?.length ? `${m.zdrProviders.length} ZDR provider${m.zdrProviders.length === 1 ? '' : 's'}` : 'ZDR';
     return `<button class="mrow${m.id === model?.id ? ' sel' : ''}" data-id="${esc(m.id)}" type="button">
-      <span class="n">${esc(m.name)}<span class="tag zdr" title="${esc((m.zdrProviders || []).join(', '))}">${prov}</span>${m.confidential ? `<span class="tag solid" title="Runs inside a hardware enclave (${esc(m.confidential.tee)}) at ${esc(m.confidential.provider)}">Confidential</span>` : ''}${m.freeEligible ? '<span class="tag gold" title="Works with free messages">Free OK</span>' : ''}</span>
+      <span class="n">${esc(m.name)}<span class="tag zdr" title="Zero data retention: the model provider keeps nothing after answering${m.zdrProviders?.length ? `. Providers: ${esc(m.zdrProviders.join(', '))}` : ''}">${prov}</span>${m.confidential ? `<span class="tag solid" title="Confidential: runs inside a hardware enclave (${esc(m.confidential.tee)}) at ${esc(m.confidential.provider)}. Its attestation proves which code runs there.">Confidential</span>` : ''}${m.freeEligible ? '<span class="tag gold" title="Works with free messages">Free OK</span>' : ''}</span>
       <span class="p">${rate(m.in)} / ${rate(m.out)}<small>in / out per 1M</small></span>
       <span class="id">${esc(m.id)} · ${compact(m.context)} context</span>
     </button>`;
@@ -270,12 +304,60 @@ async function refreshFree() {
 }
 
 // ---------- Daftar percakapan ----------
+// Teks yang bisa dicari per pesan: pertanyaan + nama PDF (bukan isi PDF), atau jawaban
+const msgText = (m) => (m.role === 'user'
+  ? `${m.doc ? `${m.doc.name} ` : ''}${m.doc ? (m.ask ?? '') : (typeof m.content === 'string' ? m.content : '')}`
+  : String(m.content || ''));
+// Escape lalu tandai setiap kata cari dengan <mark> (tidak pernah menyisipkan HTML dari isi chat)
+function hl(text, terms) {
+  text = String(text || '');
+  const low = text.toLowerCase();
+  if (!terms.length || low.length !== text.length) return esc(text);
+  const rg = [];
+  for (const t of terms) { let i = 0; while (t && (i = low.indexOf(t, i)) >= 0) { rg.push([i, i + t.length]); i += t.length; } }
+  if (!rg.length) return esc(text);
+  rg.sort((a, b) => a[0] - b[0]);
+  const merged = [rg[0].slice()];
+  for (const [s, e] of rg.slice(1)) { const last = merged[merged.length - 1]; if (s <= last[1]) last[1] = Math.max(last[1], e); else merged.push([s, e]); }
+  let out = '', at = 0;
+  for (const [s, e] of merged) { out += esc(text.slice(at, s)) + `<mark>${esc(text.slice(s, e))}</mark>`; at = e; }
+  return out + esc(text.slice(at));
+}
+function snippet(text, term) {
+  const flat = String(text || '').replace(/\s+/g, ' ');
+  const i = flat.toLowerCase().indexOf(term);
+  if (i < 0) return flat.slice(0, 90);
+  const s = Math.max(0, i - 28), e = Math.min(flat.length, i + term.length + 70);
+  return `${s > 0 ? '…' : ''}${flat.slice(s, e)}${e < flat.length ? '…' : ''}`;
+}
+const searchTerms = () => [...new Set(($('#c-search')?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 8);
+
 function renderConvs() {
   const list = store.all();
-  $('#conv-count').textContent = list.length ? int(list.length) : '';
-  $('#convs').innerHTML = list.length
-    ? list.map((c) => `<button class="conv${chat?.id === c.id ? ' on' : ''}" data-id="${esc(c.id)}" type="button"><b>${esc(c.title || 'Untitled')}</b><span>${c.persona ? `${esc(c.persona.name)} · ` : ''}${esc(byId.get(c.model)?.name || c.model || '')} · ${ago(c.at)}</span></button>`).join('')
+  const terms = searchTerms();
+  let rows = list.map((c) => ({ c, snip: '' }));
+  if (terms.length) {
+    rows = list.map((c) => {
+      const title = c.title || 'Untitled', texts = (c.messages || []).map(msgText);
+      const hay = `${title}\n${texts.join('\n')}`.toLowerCase();
+      if (!terms.every((t) => hay.includes(t))) return null;
+      // kata yang tidak ada di judul → tunjukkan potongan pesan tempat kata itu muncul
+      const miss = terms.find((t) => !title.toLowerCase().includes(t));
+      const tx = miss ? texts.find((x) => x.toLowerCase().includes(miss)) : '';
+      return { c, snip: tx ? snippet(tx, miss) : '' };
+    }).filter(Boolean);
+  }
+  $('#conv-count').textContent = !list.length ? '' : terms.length ? `${int(rows.length)} of ${int(list.length)}` : int(list.length);
+  $('#convs').innerHTML = rows.length
+    ? rows.map(({ c, snip }) => `<button class="conv${chat?.id === c.id ? ' on' : ''}" data-id="${esc(c.id)}" type="button"${chat?.id === c.id ? ' aria-current="true"' : ''}><b>${hl(c.title || 'Untitled', terms)}</b>${snip ? `<span class="snip">${hl(snip, terms)}</span>` : ''}<span>${c.persona ? `${esc(c.persona.name)} · ` : ''}${esc(byId.get(c.model)?.name || c.model || '')} · ${ago(c.at)}</span></button>`).join('')
+    : terms.length ? '<div class="none">No chats match</div>'
     : '<div class="none">No chats yet. They are saved here, in this browser only.</div>';
+}
+function focusSearch() {
+  const shell = $('#shell');
+  if (getComputedStyle($('#side-toggle')).display !== 'none') shell.classList.add('side-open');   // HP: buka sidebar dulu
+  const s = $('#c-search');
+  s.focus(); s.select();
 }
 
 function helloHtml() {
@@ -302,10 +384,12 @@ function helloHtml() {
 
 function newChat() {
   if (busy) busy.abort();
+  cancelEdit();
   chat = null;
   renderPersonaUi();
   $('#thread').innerHTML = helloHtml();
   renderConvs();
+  renderChatTools();
   closeSide();
   $('#prompt').focus();
 }
@@ -313,27 +397,186 @@ function newChat() {
 function msgEl(m, idx) {
   const el = document.createElement('div');
   el.className = `msg ${m.role === 'user' ? 'user' : 'ai'}`;
+  if (idx != null) el.dataset.i = idx;
+  const acts = '<div class="acts" role="group" aria-label="Message actions"></div>';
   if (m.role === 'user') {
     const shown = m.doc ? (m.ask ?? '') : (typeof m.content === 'string' ? m.content : '');
-    el.innerHTML = `<div class="bubble">${m.web ? `<div class="web-chip">${pix('globe', 12)}Web search on for this message</div>` : ''}${m.doc ? `<div class="doc-chip">${pix('doc', 12)}<b>${esc(m.doc.name)}</b><span>${int(m.doc.pages)} page${m.doc.pages === 1 ? '' : 's'} · read in this browser</span></div>` : ''}${esc(shown)}</div>`;
+    el.innerHTML = `<div class="bubble">${m.web ? `<div class="web-chip">${pix('globe', 12)}Web search on for this message</div>` : ''}${m.doc ? `<div class="doc-chip">${pix('doc', 12)}<b>${esc(m.doc.name)}</b><span>${int(m.doc.pages)} page${m.doc.pages === 1 ? '' : 's'} · read in this browser</span></div>` : ''}${esc(shown)}</div>${acts}`;
   } else {
-    el.innerHTML = `<div class="who">${pix('ghost', 14)}${esc(byId.get(m.model)?.name || m.model || '')}</div><div class="body">${md(m.content)}</div>${receiptHtml(m.receipt, idx)}`;
+    el.innerHTML = `<div class="who">${pix('ghost', 14)}${esc(byId.get(m.model)?.name || m.model || '')}</div><div class="body">${md(m.content)}</div>${acts}${receiptHtml(m.receipt, idx)}`;
   }
   return el;
 }
 
-function loadChat(c) {
-  if (busy) busy.abort();
-  chat = c;
+// Gambar ulang seluruh utas dari chat.messages (dipakai saat memuat, menyunting, mengulang)
+function renderThread() {
   const t = $('#thread');
   t.innerHTML = '';
-  c.messages.forEach((m, i) => t.appendChild(msgEl(m, i)));
+  (chat?.messages || []).forEach((m, i) => t.appendChild(msgEl(m, i)));
+  refreshActs();
+}
+
+// Tombol per pesan: Sunting (pesan pengguna terakhir), Salin + Ulang (setiap jawaban)
+function refreshActs() {
+  const c = chat;
+  const msgs = c?.messages || [];
+  const lastUser = lastIndex(msgs, 'user'), lastAi = lastIndex(msgs, 'assistant');
+  for (const el of $('#thread').querySelectorAll('.msg[data-i]')) {
+    const i = Number(el.dataset.i), m = msgs[i], box = el.querySelector(':scope > .acts');
+    el.classList.toggle('editing', !!(editing && editing.idx === i && m?.role === 'user'));
+    if (!box) continue;
+    if (!m) { box.innerHTML = ''; continue; }
+    let h = '';
+    if (m.role === 'user') {
+      if (i === lastUser && !busy) h = editing?.idx === i
+        ? `<button class="act" type="button" data-edit-x aria-label="Cancel editing">${ico('pen')}Cancel edit</button>`
+        : `<button class="act" type="button" data-edit="${i}" aria-label="Edit your last message" title="Edit: put this message back in the box. Sending replaces it and the answer after it.">${ico('pen')}Edit</button>`;
+    } else {
+      if (m.content) h += `<button class="act" type="button" data-copy="${i}" aria-label="Copy this answer" title="Copy the answer as raw text">${pix('copy', 10)}Copy</button>`;
+      if (!busy && i > 0) {
+        const later = msgs.length - 1 - i;
+        const who = model?.name || 'the selected model';
+        const tip = `Regenerate with ${who}${i === lastAi ? ` (${keyText(MOD, SHIFT, 'G')})` : `. Removes the ${later} later message${later === 1 ? '' : 's'}`}. The new answer gets its own receipt.`;
+        h += `<button class="act" type="button" data-regen="${i}" aria-label="${esc(tip)}" title="${esc(tip)}">${ico('redo')}Regenerate</button>`;
+      }
+    }
+    box.innerHTML = h;
+  }
+  renderChatTools();
+}
+// Tombol ekspor Markdown di bilah atas: hanya saat ada chat berisi
+function renderChatTools() {
+  const b = $('#md-export');
+  if (b) b.hidden = !(chat?.messages?.length);
+}
+
+function loadChat(c) {
+  if (busy) busy.abort();
+  cancelEdit();
+  // memilih chat tersimpan = keluar dari mode hantu; chat hantu hilang
+  if (ghostOn) { const had = chat?.ghost && chat.messages.length; ghostOn = false; renderGhost(); if (had) toast('Ghost chat closed. It was never saved.'); }
+  chat = c;
+  renderThread();
   if (c.model && byId.get(c.model)) setModel(byId.get(c.model));
   persona = c.persona ? (personas.get(c.persona.id) || c.persona) : null;
   renderPersonaUi();
   renderConvs();
   closeSide();
   scrollEnd();
+}
+
+// ---------- Sunting pesan terakhir ----------
+function startEdit(i, override) {
+  if (busy) return toast('Wait for the answer to finish');
+  const m = chat?.messages[i];
+  if (!m || m.role !== 'user') return;
+  if (!editing) editing = { prevDraft: $('#prompt').value, prevWeb: webOn };
+  editing.idx = i;
+  const ta = $('#prompt');
+  ta.value = override ?? (m.doc ? (m.ask ?? '') : String(m.content || ''));
+  // pesan asli memakai pencarian web → nyalakan lagi bila masih boleh (catatan biayanya ikut tampil)
+  if (m.web && !webOn && !webWhyNot()) { webOn = true; renderWeb(); }
+  autosize(); renderEdit(); refreshActs();
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function cancelEdit() {
+  if (!editing) return;
+  const e = editing;
+  editing = null;
+  $('#prompt').value = e.prevDraft || '';
+  if (webOn && !e.prevWeb) { webOn = false; renderWeb(); }
+  autosize(); renderEdit(); refreshActs();
+}
+function renderEdit() {
+  const n = $('#edit-note');
+  const m = editing && chat?.messages[editing.idx];
+  if (!m) { n.hidden = true; n.innerHTML = ''; return; }
+  const after = chat.messages.length - 1 - editing.idx;
+  n.hidden = false;
+  n.innerHTML = `${ico('pen', 12)}<span class="t"><b>Editing your last message.</b> Sending replaces it${after ? ' and the answer after it' : ''}.${m.doc ? ` The PDF ${esc(m.doc.name)} stays attached.` : ''}</span><button class="act" type="button" data-edit-x aria-label="Cancel editing">Cancel</button>`;
+}
+
+// ---------- Mode hantu ----------
+function renderGhost() {
+  $('#ghost-sw').setAttribute('aria-checked', ghostOn ? 'true' : 'false');
+  $('#ghost-bar').hidden = !ghostOn;
+  $('.main').classList.toggle('ghosting', ghostOn);
+}
+function setGhost(on) {
+  if (on === ghostOn) return;
+  const had = chat?.ghost && chat.messages.length;
+  ghostOn = on;
+  renderGhost();
+  newChat();                 // mulai chat baru: hantu bila menyala, chat tersimpan biasa bila mati
+  if (!on && had) toast('Ghost chat closed. It was never saved.');
+}
+
+// ---------- Salin + ekspor Markdown ----------
+function chatMarkdown(c) {
+  const name = (id) => byId.get(id)?.name || id || 'Assistant';
+  const line = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const L = [`# ${line(c.title) || 'Untitled chat'}`, ''];
+  const meta = [`Exported from GHOSTKEY on ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`];
+  if (c.persona) meta.push(`persona: ${line(c.persona.name)}`);
+  L.push(`_${meta.join(' · ')}._`, '');
+  L.push(c.ghost ? '_Ghost chat: it was never saved. This file is the only copy._' : '_This chat is saved only in the browser it came from. Our server keeps no copy._', '');
+  for (const m of c.messages) {
+    L.push('---', '');
+    if (m.role === 'user') {
+      L.push('## You', '');
+      if (m.doc) L.push(`> Attached PDF: ${line(m.doc.name)} (${int(m.doc.pages)} page${m.doc.pages === 1 ? '' : 's'}). Its text was read in the browser and is not repeated here.`, '');
+      if (m.web) L.push('> Web search was on for this message.', '');
+      L.push(m.doc ? String(m.ask || '') : String(m.content || ''), '');
+    } else {
+      L.push(`## ${line(name(m.model))}`, '');
+      L.push(m.content || '_No answer text._', '');
+      const r = m.receipt;
+      const src = Array.isArray(r?.web?.sources) ? r.web.sources.filter((x) => /^https?:\/\//i.test(x?.url || '')) : [];
+      if (src.length) L.push('Sources:', '', ...src.map((x, k) => `${k + 1}. [${line(x.title || host(x.url)).replace(/[[\]]/g, '\\$&')}](${x.url})`), '');
+      if (r) L.push(`_Receipt: ${int(r.tokensIn || 0)} in + ${int(r.tokensOut || 0)} out tokens · ${usd(Number(r.costUsd ?? 0), { max: 6 })}${r.generationId ? ` · generation ${r.generationId}` : ''}${r.mock ? ' · local test mode' : ''}_`, '');
+    }
+  }
+  return L.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
+}
+function exportMarkdown() {
+  const c = chat;
+  if (!c?.messages?.length) return toast('Nothing to export yet');
+  const blob = new Blob([chatMarkdown(c)], { type: 'text/markdown;charset=utf-8' });
+  const slug = String(c.title || 'chat').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'chat';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `ghostkey-${slug}-${new Date().toISOString().slice(0, 10)}.md`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('Markdown file built in this browser');
+}
+
+// ---------- Pintasan papan ketik ----------
+function renderKeys() {
+  const rows = [
+    [kbd(MOD, 'K'), 'Search chats'],
+    [kbd(MOD, SHIFT, 'O'), 'New chat'],
+    [kbd(MOD, SHIFT, 'G'), 'Regenerate the last answer'],
+    [kbd('Esc'), 'Stop generating, or close a panel'],
+    [kbd('Enter'), 'Send'],
+    [kbd(SHIFT, 'Enter'), 'New line'],
+    [kbd(MOD, '/'), 'Show this list'],
+  ];
+  $('#keys-list').innerHTML = rows.map(([k, t]) => `<li><span>${t}</span><span class="k">${k}</span></li>`).join('');
+}
+let keysReturn = null;
+const keysOpen = () => !$('#keys').hidden;
+function openKeys() { keysReturn = document.activeElement; $('#keys').hidden = false; $('#keys-btn').setAttribute('aria-expanded', 'true'); $('#keys-x').focus(); }
+function closeKeys() {
+  if (!keysOpen()) return;
+  $('#keys').hidden = true; $('#keys-btn').setAttribute('aria-expanded', 'false');
+  if (keysReturn && document.contains(keysReturn)) keysReturn.focus();
+  keysReturn = null;
+}
+function regenLast() {
+  if (busy) return;
+  const i = chat ? lastIndex(chat.messages, 'assistant') : -1;
+  if (i < 1) return toast('No answer to regenerate yet');
+  regenerate(i);
 }
 
 const scrollEnd = () => { const w = $('#thread-wrap'); w.scrollTop = w.scrollHeight; };
@@ -367,27 +610,94 @@ async function send(text) {
   if (attached?.state === 'reading') return toast('Still reading the PDF');
   const doc = attached?.state === 'ready' ? attached.doc : null;
   if (doc && docBlocked(doc)) return toast(docBlocked(doc));
-  if (!text && !doc) return;
+  // Sunting: giliran yang disunting + semua sesudahnya diganti. PDF lama ikut bila tidak ada PDF baru.
+  const ed = editing && chat && chat.messages[editing.idx]?.role === 'user' ? { idx: editing.idx } : null;
+  const keep = ed && !doc && chat.messages[ed.idx].doc ? chat.messages[ed.idx] : null;
+  if (!text && !doc && !keep) return;
   if (!model) return toast('Models are still loading');
   const ask = text || 'Summarize this document.';
   if (!chat) {
     chat = { id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: (doc ? `${doc.name}: ${ask}` : text).slice(0, 70), model: model.id, messages: [], at: Date.now(),
       persona: persona ? { id: persona.id, name: persona.name, instructions: persona.instructions } : null };
+    if (ghostOn) chat.ghost = true;           // chat hantu: persist() tidak pernah menulisnya
     $('#thread').innerHTML = '';
   }
-  chat.model = model.id;
+  const c = chat;
+  const before = c.messages.slice(), oldTitle = c.title;
+  if (ed) {
+    c.messages = c.messages.slice(0, ed.idx);
+    if (ed.idx === 0) c.title = (doc ? `${doc.name}: ${ask}` : keep ? `${keep.doc.name}: ${ask}` : text).slice(0, 70);
+    editing = null; renderEdit();
+    renderThread();
+  }
+  c.model = model.id;
   // Dokumen: teks PDF (dibaca di browser) + pertanyaan jadi satu pesan biasa; berkasnya tidak pernah dikirim
-  const userMsg = doc ? { role: 'user', content: docMessage(doc, ask), ask, doc: { name: doc.name, pages: doc.pages, chars: doc.chars } }
-    : { role: 'user', content: text };
+  let userMsg;
+  if (doc) userMsg = { role: 'user', content: docMessage(doc, ask), ask, doc: { name: doc.name, pages: doc.pages, chars: doc.chars } };
+  else if (keep) {
+    const old = String(keep.content || ''), oldAsk = String(keep.ask ?? '');
+    const prefix = oldAsk && old.endsWith(oldAsk) ? old.slice(0, old.length - oldAsk.length) : `${old}\n\n`;
+    userMsg = { role: 'user', content: prefix + ask, ask, doc: { ...keep.doc } };
+  } else userMsg = { role: 'user', content: text };
   const web = webOn;
   if (web) userMsg.web = true;
-  chat.messages.push(userMsg);
+  c.messages.push(userMsg);
   const t = $('#thread');
-  t.appendChild(msgEl(userMsg));
+  const uel = msgEl(userMsg, c.messages.length - 1);
+  t.appendChild(uel);
   $('#prompt').value = ''; autosize();
   if (doc) { attached = null; renderAtt(); }
   if (web) { webOn = false; renderWeb(); }
 
+  await stream(c, {
+    web,
+    fail: (aiEl) => {
+      if (ed) {
+        // sunting gagal → percakapan lama kembali utuh, teks suntingan kembali ke kotak tulis
+        c.messages = before; c.title = oldTitle;
+        if (chat === c) {
+          renderThread(); t.appendChild(aiEl);
+          // tunggu sampai stream selesai (busy kosong), baru kembali ke mode sunting
+          setTimeout(() => { if (chat === c && !busy && !$('#prompt').value.trim()) startEdit(lastIndex(c.messages, 'user'), text); }, 0);
+        }
+        return;
+      }
+      c.messages.pop();                       // pesan gagal tidak disimpan sebagai giliran
+      uel.removeAttribute('data-i');
+      if (!c.messages.length && chat === c) chat = null;
+    },
+  });
+}
+
+// Ulang jawaban ke-i: kirim ulang percakapan sampai sebelum jawaban itu (model yang sedang dipilih).
+// Jawaban lama + struknya + pesan sesudahnya diganti. Gagal/berhenti tanpa teks → jawaban lama kembali.
+async function regenerate(i) {
+  if (busy) return;
+  const c = chat;
+  if (!c || c.messages[i]?.role !== 'assistant' || i < 1) return;
+  if (!model) return toast('Models are still loading');
+  cancelEdit();
+  const before = c.messages.slice();
+  const prevUser = c.messages[i - 1];
+  const web = !!prevUser?.web && !webWhyNot();
+  c.messages = c.messages.slice(0, i);
+  c.model = model.id;
+  renderThread();
+  const t = $('#thread');
+  const restore = (aiEl) => {
+    c.messages = before;
+    if (chat !== c) return;
+    renderThread();
+    if (!aiEl) return;
+    const ref = t.querySelector(`.msg[data-i="${i}"]`);
+    if (ref) ref.after(aiEl); else t.appendChild(aiEl);
+  };
+  await stream(c, { web, fail: restore, emptyStop: () => restore(null) });
+}
+
+// Minta jawaban untuk riwayat c.messages saat ini dan alirkan ke utas. Struk baru menempel di jawaban baru.
+async function stream(c, { web = false, fail = () => {}, emptyStop = () => {} } = {}) {
+  const t = $('#thread');
   const ai = { role: 'assistant', content: '', model: model.id };
   const el = msgEl(ai);
   const body = el.querySelector('.body');
@@ -397,14 +707,18 @@ async function send(text) {
 
   busy = new AbortController();
   $('#send').textContent = 'Stop';
+  $('#send').setAttribute('aria-label', 'Stop generating (Esc)');
+  refreshActs();
   // Riwayat yang dikirim: hanya peran + teks (tanpa struk)
-  const history = chat.messages.map((m) => ({ role: m.role, content: m.content })).slice(-30);
+  const history = c.messages.map((m) => ({ role: m.role, content: m.content })).slice(-30);
   // persona: instruksinya selalu jadi pesan pertama (diambil dari salinan di chat ini, jadi chat lama tetap konsisten)
-  if (chat.persona?.instructions) history.unshift({ role: 'system', content: chat.persona.instructions });
+  if (c.persona?.instructions) history.unshift({ role: 'system', content: c.persona.instructions });
   let stick = true;
   const wrap = $('#thread-wrap');
   const onScroll = () => { stick = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 80; };
   wrap.addEventListener('scroll', onScroll, { passive: true });
+  let raf = 0;                // jadwal gambar ulang; dibatalkan saat berhenti supaya catatan "Stopped" tidak tertimpa
+  const commit = () => { c.messages.push(ai); el.dataset.i = c.messages.length - 1; c.at = Date.now(); persist(c); };
   try {
     const r = await fetch('/api/chat', {
       method: 'POST', signal: busy.signal, credentials: 'same-origin',
@@ -415,13 +729,12 @@ async function send(text) {
       const j = await r.json().catch(() => ({}));
       body.classList.remove('cursor');
       body.innerHTML = errorBlock(j.error?.code || j.error, j.message || j.error?.message || (r.ok ? '' : `The server answered ${r.status}.`));
-      chat.messages.pop();                       // pesan gagal tidak disimpan sebagai giliran
-      if (!chat.messages.length) chat = null;
+      fail(el);
       return;
     }
     const reader = r.body.getReader();
     const dec = new TextDecoder();
-    let buf = '', receipt = null, err = null, raf = 0;
+    let buf = '', receipt = null, err = null;
     const paint = () => { raf = 0; body.innerHTML = md(ai.content); if (stick) scrollEnd(); };
     for (;;) {
       const { value, done } = await reader.read();
@@ -456,29 +769,27 @@ async function send(text) {
       if (receipt.balanceUsd != null && account) account.balanceUsd = receipt.balanceUsd;
     }
     if (ai.content || receipt) {
-      chat.messages.push(ai);
-      el.insertAdjacentHTML('beforeend', receiptHtml(receipt, chat.messages.length - 1));
-      chat.at = Date.now();
-      store.save(chat);
-    } else {
-      chat.messages.pop();
-      if (!chat.messages.length) chat = null;
-    }
+      commit();
+      el.insertAdjacentHTML('beforeend', receiptHtml(receipt, c.messages.length - 1));
+    } else fail(el);
   } catch (e) {
     body.classList.remove('cursor');
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (e.name === 'AbortError') {
+      if (ai.content) body.innerHTML = md(ai.content);
       body.insertAdjacentHTML('beforeend', '<p class="stopnote">Stopped. You pay only for what was written.</p>');
-      if (ai.content) { chat.messages.push(ai); chat.at = Date.now(); store.save(chat); }
+      if (ai.content) commit(); else emptyStop(el);
     } else {
       body.innerHTML = errorBlock('', 'Could not reach the GHOSTKEY server. Check your connection and try again.');
-      chat.messages.pop();
-      if (!chat.messages.length) chat = null;
+      fail(el);
     }
   } finally {
     wrap.removeEventListener('scroll', onScroll);
     busy = null;
     $('#send').textContent = 'Send';
+    $('#send').removeAttribute('aria-label');
     renderConvs();
+    refreshActs();
     refreshFree();
     if (stick) scrollEnd();
   }
@@ -555,18 +866,20 @@ function renderPersonaUi() {
 function usePersona(id) {
   const x = personas.get(id); if (!x) return;
   if (busy) busy.abort();
+  cancelEdit();
   persona = x;
   if (x.model && byId.get(x.model)) setModel(byId.get(x.model));
   chat = null;
   $('#thread').innerHTML = helloHtml();
-  renderPersonaUi(); renderConvs(); closeSide();
+  renderPersonaUi(); renderConvs(); renderChatTools(); closeSide();
   $('#prompt').focus();
 }
 function clearPersona() {
+  cancelEdit();
   persona = null;
   if (chat?.persona) chat = null;
   $('#thread').innerHTML = helloHtml();
-  renderPersonaUi(); renderConvs();
+  renderPersonaUi(); renderConvs(); renderChatTools();
   $('#prompt').focus();
 }
 
@@ -775,6 +1088,25 @@ async function init() {
     if (ck) { checkReceipt(ck.dataset.check); return; }
     const w = e.target.closest('[data-sent]');
     if (w && chat) { const m = chat.messages[Number(w.dataset.sent)]; if (m?.receipt) openDrawer(m.receipt); return; }
+    // tindakan per pesan
+    const cp = e.target.closest('[data-copy]');
+    if (cp && chat) { const m = chat.messages[Number(cp.dataset.copy)]; if (m?.content) copy(String(m.content), 'Answer copied'); return; }
+    const ed = e.target.closest('[data-edit]');
+    if (ed) { startEdit(Number(ed.dataset.edit)); return; }
+    if (e.target.closest('[data-edit-x]')) { cancelEdit(); $('#prompt').focus(); return; }
+    const rg = e.target.closest('[data-regen]');
+    if (rg && chat) {
+      const i = Number(rg.dataset.regen), later = chat.messages.length - 1 - i;
+      // jawaban di tengah: pesan sesudahnya ikut hilang → minta ketuk dua kali
+      if (later > 0 && rg.dataset.arm !== '1') {
+        rg.dataset.arm = '1';
+        rg.innerHTML = `${ico('redo')}Removes ${later} later · tap again`;
+        setTimeout(() => { if (rg.isConnected) { rg.dataset.arm = ''; rg.innerHTML = `${ico('redo')}Regenerate`; } }, 4000);
+        return;
+      }
+      regenerate(i);
+      return;
+    }
     const a = e.target.closest('[data-act]');
     if (a) {
       if (a.dataset.act === 'signin') signIn().then(() => location.reload()).catch((er) => er?.message && toast(er.message));
@@ -809,7 +1141,60 @@ async function init() {
   $('#drawer-back').onclick = closeDrawer;
   $('#side-toggle').onclick = () => $('#shell').classList.toggle('side-open');
   $('#shell').addEventListener('click', (e) => { if ($('#shell').classList.contains('side-open') && !e.target.closest('#side') && !e.target.closest('#side-toggle')) closeSide(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#picker').classList.contains('open')) closePicker(); else if ($('#pe').classList.contains('open')) closeEditor(); else { closeDrawer(); closeSide(); } } });
+
+  // Cari chat: ⌘K / Ctrl+K, Enter buka hasil pertama, panah turun masuk ke daftar, Esc kosongkan
+  $('#c-ico').innerHTML = pix('search', 12);
+  $('#c-kbd').textContent = keyText(MOD, 'K');
+  const cs = $('#c-search');
+  cs.addEventListener('input', renderConvs);
+  cs.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('#convs .conv')?.click(); }
+    else if (e.key === 'ArrowDown') { const f = $('#convs .conv'); if (f) { e.preventDefault(); f.focus(); } }
+    else if (e.key === 'Escape') { e.preventDefault(); if (cs.value) { cs.value = ''; renderConvs(); } else { cs.blur(); closeSide(); } }
+  });
+  $('#convs').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const all = [...$('#convs').querySelectorAll('.conv')], i = all.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    if (e.key === 'ArrowUp' && i === 0) cs.focus(); else all[Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+  });
+
+  // Mode hantu, sunting, ekspor Markdown, daftar pintasan
+  $('#g-ico').innerHTML = pix('ghost', 14);
+  $('#ghost-sw').onclick = () => setGhost(!ghostOn);
+  $('#ghost-off').onclick = () => setGhost(false);
+  $('#edit-note').addEventListener('click', (e) => { if (e.target.closest('[data-edit-x]')) { cancelEdit(); $('#prompt').focus(); } });
+  $('#md-export').innerHTML = pix('down', 14);
+  $('#md-export').onclick = exportMarkdown;
+  $('#new-chat').title = `New chat (${keyText(MOD, SHIFT, 'O')})`;
+  $('#keys-btn').title = `Keyboard shortcuts (${keyText(MOD, '/')})`;
+  $('#keys-btn').setAttribute('aria-expanded', 'false');
+  renderKeys();
+  $('#keys-btn').onclick = () => (keysOpen() ? closeKeys() : openKeys());
+  $('#keys-x').onclick = closeKeys;
+  document.addEventListener('click', (e) => { if (keysOpen() && !e.target.closest('#keys') && !e.target.closest('#keys-btn')) closeKeys(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (e.defaultPrevented) return;
+      if ($('#picker').classList.contains('open')) closePicker();
+      else if ($('#pe').classList.contains('open')) closeEditor();
+      else if (keysOpen()) closeKeys();
+      else if ($('#drawer').classList.contains('open')) closeDrawer();
+      else if ($('#shell').classList.contains('side-open')) closeSide();
+      else if (busy) busy.abort();                       // Esc = berhenti menjawab
+      else if (editing) { cancelEdit(); $('#prompt').focus(); }
+      return;
+    }
+    const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+    if (!mod || e.altKey || e.isComposing) return;
+    if ($('#picker').classList.contains('open') || $('#pe').classList.contains('open')) return;
+    if (e.code === 'KeyK' && !e.shiftKey) { e.preventDefault(); closeKeys(); focusSearch(); }
+    else if (e.code === 'KeyO' && e.shiftKey) { e.preventDefault(); closeKeys(); newChat(); }
+    else if (e.code === 'KeyG' && e.shiftKey) { e.preventDefault(); closeKeys(); regenLast(); }
+    else if ((e.key === '/' || e.code === 'Slash') && !e.shiftKey) { e.preventDefault(); keysOpen() ? closeKeys() : openKeys(); }
+  });
 
   // Ekspor & hapus percakapan lokal
   $('#export').onclick = () => {

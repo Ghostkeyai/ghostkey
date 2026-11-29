@@ -1,5 +1,21 @@
 [
   {
+    "id": "2026-11-29-chat-basics",
+    "date": "2026-11-29",
+    "title": "Chat: search, edit, regenerate, Ghost mode, shortcuts",
+    "what": "Search every chat in this browser (⌘K / Ctrl+K). Edit your last message or regenerate any answer, each with a fresh receipt. Ghost mode starts a chat that is never saved, not even in this browser. Copy any answer, export a chat as Markdown, and press ⌘/ for all shortcuts. All of it runs in your browser; nothing new is stored on our server.",
+    "link": "https://ghostkeyai.com/app",
+    "cta": "Open the chat"
+  },
+  {
+    "id": "2026-11-29-my-ghost-credit",
+    "date": "2026-11-29",
+    "title": "My Ghost Credit",
+    "what": "On the $GHOST page, paste a wallet or connect one (address only, no signature) and see an estimate for the next Ghost Credit run, updated every minute, your share and rank in the last posted hour, progress toward the 100K line, the last 48 hours, and what your credit buys in messages. The estimate is the holder share waiting in escrow times your last share, labelled as an estimate.",
+    "link": "https://ghostkeyai.com/token#check",
+    "cta": "Check a wallet"
+  },
+  {
     "id": "2026-11-28-graduation",
     "date": "2026-11-28",
     "title": "Graduated: a diploma for the class of 4.2 ETH",

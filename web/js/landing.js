@@ -450,6 +450,18 @@ function countUp(el, to, fmt) {
   const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - (1 - k) ** 3; el.textContent = f(to * e); if (k < 1) requestAnimationFrame(step); else el.textContent = f(to); };
   requestAnimationFrame(step);
 }
+// Pratinjau UI v2: aktif hanya dengan ?v=2 (lihat css/v2.css)
+const V2 = new URLSearchParams(location.search).get('v') === '2';
+if (V2) document.documentElement.classList.add('v2');
+function lastRun(strip, s) {
+  if (!V2) return;
+  const h = s.lastHour;
+  let el = $('.lastrun', strip);
+  if (!el) { el = document.createElement('div'); el.className = 'lastrun'; strip.prepend(el); }
+  if (!h || h.status !== 'posted') { el.innerHTML = '<i class="now" aria-hidden="true"></i>Ghost Credit runs every hour, posted on-chain.'; return; }
+  const start = new Date(h.startsAt), hh = String(start.getUTCHours()).padStart(2, '0');
+  el.innerHTML = `<i class="now" aria-hidden="true"></i><span>Last Ghost Credit run</span><b>${usd(h.distributedUsd, { min: 2, max: 2 })}</b><span>to</span><b>${int(h.entries)} wallets</b><span>for the ${hh}:00 UTC hour</span><a class="link" href="/token#ledger">Ledger →</a>`;
+}
 function setupStats() {
   const strip = $('#strip');
   let data = null, seen = false, done = false;
@@ -458,7 +470,7 @@ function setupStats() {
   const when = $('#strip-when');
   const load = () => api('/api/stats').then((s) => {
     if (done) $$('[data-count]', strip).forEach((el) => { const v = Number(s[el.dataset.count]) || 0; el.textContent = el.dataset.fmt === 'usd' ? usd(v, { min: 2, max: 2 }) : el.dataset.fmt === 'compact' && v >= 10000 ? compact(v) : int(v); });
-    data = s; go();
+    data = s; go(); lastRun(strip, s);
     when.textContent = `Live from /api/stats · updated ${s.updatedAt ? ago(s.updatedAt) : 'just now'}`;
   }).catch(() => { when.textContent = 'Live stats are offline right now'; });
   load(); setInterval(load, 60_000);

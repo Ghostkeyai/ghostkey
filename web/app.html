@@ -14,8 +14,8 @@
   body { height: 100vh; height: 100dvh; overflow: hidden; }
   .shell { display: grid; grid-template-columns: 280px 1fr; height: calc(100dvh - var(--nav-h)); min-height: 0; }
   .side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: #101211; }
-  .side-top { padding: 16px; border-bottom: 1px solid var(--line); }
-  .side-top .btn { width: 100%; justify-content: center; }
+  .side-top { padding: 16px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: stretch; }
+  .side-top .btn { flex: 1; min-width: 0; justify-content: center; }
   .side .label { padding: 18px 16px 8px; display: flex; justify-content: space-between; }
   .convs { flex: 1; overflow-y: auto; padding: 0 8px 8px; min-height: 0; }
   .conv { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid transparent; padding: 10px 10px; cursor: pointer; color: var(--dim); }
@@ -229,6 +229,75 @@
   .pe-f { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); }
   .pe-f #pe-del { margin-right: auto; }
 
+  /* ---------- Dasar chat pro: cari, sunting, ulang, mode hantu, pintasan, salin/ekspor ---------- */
+  /* Sakelar mode hantu (chat sementara, tidak pernah ditulis ke localStorage) */
+  .ghost-sw { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; background: none; border: 1px solid var(--line-2); color: var(--dim); font: 400 10.5px/1 var(--font-pixel); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
+  .ghost-sw:hover { color: var(--ink); }
+  .ghost-sw .sw { position: relative; flex: none; width: 20px; height: 10px; border: 1px solid var(--line-2); }
+  .ghost-sw .sw i { position: absolute; top: 1px; left: 1px; width: 6px; height: 6px; background: var(--faint); transition: transform .15s; }
+  .ghost-sw[aria-checked="true"] { color: var(--mint); border-color: #9ff0c866; }
+  .ghost-sw[aria-checked="true"] .sw { border-color: var(--mint); }
+  .ghost-sw[aria-checked="true"] .sw i { transform: translateX(10px); background: var(--mint); }
+  .ghost-bar { display: flex; align-items: center; gap: 10px; padding: 7px 16px; border-bottom: 1px dashed var(--line-2); background: #0f1110; font-size: 12.5px; line-height: 1.4; color: var(--dim); }
+  .ghost-bar[hidden] { display: none; }
+  .ghost-bar .g-ico { flex: none; display: inline-flex; }
+  .ghost-bar .g-txt { flex: 1; min-width: 0; }
+  .ghost-bar b { color: var(--ink); font-weight: 500; }
+  .main.ghosting .composer form { border-style: dashed; }
+
+  /* Cari chat di sidebar */
+  .c-search { margin: 0 8px 6px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; border: 1px solid var(--line); background: #0e100f; }
+  .c-search:focus-within { border-color: #9ff0c888; }
+  .c-search .c-ico { flex: none; display: inline-flex; color: var(--faint); }
+  .c-search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; color: var(--ink); font: 400 13.5px var(--font-ui); }
+  .c-search input::placeholder { color: var(--faint); }
+  .c-search input:not(:placeholder-shown) ~ kbd { display: none; }
+  .c-search kbd, .keys-list kbd { font: 400 10.5px/1 var(--font-mono); color: var(--dim); border: 1px solid var(--line-2); padding: 3px 5px; white-space: nowrap; }
+  .c-search kbd { color: var(--faint); }
+  .keys-list kbd { font-size: 12.5px; min-width: 22px; text-align: center; }
+  .conv mark { background: #ffd27a29; color: var(--ink); padding: 0 1px; }
+  .conv .snip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 0 3px; font: 300 12.5px/1.45 var(--font-ui); color: var(--dim); overflow-wrap: anywhere; }
+  .conv:focus-visible { outline: 1px solid var(--mint); outline-offset: -1px; }
+
+  /* Tindakan per pesan: tampil saat hover/fokus, selalu tampil di layar sentuh */
+  .acts { display: flex; flex-wrap: wrap; gap: 2px; opacity: 0; transition: opacity .15s; }
+  .acts:empty { display: none; }
+  .msg:hover > .acts, .msg:focus-within > .acts { opacity: 1; }
+  .msg.user .acts { justify-content: flex-end; margin-top: 6px; }
+  .msg.ai .acts { margin: 8px 0 0 -8px; }
+  .act { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px; background: none; border: 1px solid transparent; color: var(--faint); font: 400 10px/1 var(--font-pixel); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+  .act:hover { color: var(--ink); border-color: var(--line-2); }
+  .act[data-arm="1"] { color: var(--gold); border-color: #ffd27a55; }
+  .act svg { flex: none; }
+  .msg.editing .bubble { opacity: .5; border-style: dashed; }
+  .edit-note { width: min(800px, 100%); margin: 0 auto 8px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line-2); border-left: 3px solid var(--mint); background: #0f1110; padding: 6px 6px 6px 12px; font-size: 13px; line-height: 1.5; color: var(--dim); }
+  .edit-note[hidden] { display: none; }
+  .edit-note > svg { flex: none; color: var(--mint); }
+  .edit-note .t { flex: 1; min-width: 0; }
+  .edit-note b { color: var(--ink); font-weight: 500; }
+
+  /* Daftar pintasan papan ketik */
+  .keys-pop { position: fixed; z-index: 150; left: 50%; top: calc(var(--nav-h) + 64px); transform: translateX(-50%); width: min(380px, calc(100vw - 32px)); background: var(--bg-2); border: 1px solid var(--line-2); }
+  .keys-pop[hidden] { display: none; }
+  .keys-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); }
+  .keys-list { list-style: none; padding: 4px 14px 10px; }
+  .keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; font-size: 13.5px; color: var(--dim); }
+  .keys-list li + li { border-top: 1px solid var(--line); }
+  .keys-list .k { display: inline-flex; gap: 4px; flex: none; }
+  .side-legal .linkbtn { color: var(--faint); font: inherit; text-transform: none; letter-spacing: 0; }
+  .side-legal .linkbtn:hover { color: var(--dim); }
+
+  /* Fokus terlihat (tombol .btn memakai clip-path, jadi garis tepi diganti garis bawah) */
+  .side button:not(.btn):focus-visible, .side a:focus-visible, .bar button:focus-visible, .bar a:focus-visible, .ghost-bar button:focus-visible,
+  .thread button:not(.btn):focus-visible, .thread a:focus-visible, .composer button:not(.btn):focus-visible, .composer a:focus-visible,
+  .keys-pop button:focus-visible, .drawer button:not(.btn):focus-visible { outline: 1px solid var(--mint); outline-offset: 1px; }
+  .btn:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 3px; filter: brightness(1.12); }
+  @media (hover: none) {
+    .acts { opacity: 1; }
+    .act { min-height: 36px; }
+    .c-search kbd, .keys-link { display: none; }
+  }
+
   @media (max-width: 900px) {
     .shell { grid-template-columns: 1fr; }
     .side { position: fixed; top: var(--nav-h); left: 0; bottom: 0; width: min(300px, 86vw); z-index: 110; transform: translateX(-100%); transition: transform .2s; }
@@ -249,6 +318,8 @@
     .rcpt-math .total { margin-left: 0; width: 100%; }
     .rcpt-foot .sent { margin-left: 0; }
     .hello { padding-top: 28px; }
+    .ghost-bar { padding: 6px 10px; gap: 8px; font-size: 12px; }
+    .bar #md-export { width: 30px; height: 30px; }
   }
 </style>
 <meta property="og:title" content="Chat · GHOSTKEY">
@@ -264,34 +335,48 @@
 
 <div class="shell" id="shell">
   <aside class="side" id="side" aria-label="Your chats">
-    <div class="side-top"><button class="btn small" id="new-chat" type="button">New chat</button></div>
+    <div class="side-top">
+      <button class="btn small" id="new-chat" type="button" aria-label="New chat">New chat</button>
+      <button class="ghost-sw" id="ghost-sw" type="button" role="switch" aria-checked="false" aria-label="Ghost mode: a temporary chat that is never saved" title="Ghost mode: start a temporary chat that is never saved, not even in this browser"><span class="sw" aria-hidden="true"><i></i></span>Ghost</button>
+    </div>
     <div class="label"><span>Personas</span><span class="p-acts"><button class="linkbtn" id="p-import" type="button">Import</button><button class="linkbtn" id="p-new" type="button">+ New</button></span></div>
     <input type="file" id="p-file" accept="application/json,.json" hidden>
     <div class="personas" id="personas"></div>
     <div class="label"><span>Chats · this browser</span><span id="conv-count" class="num"></span></div>
-    <div class="convs" id="convs"></div>
+    <div class="c-search" role="search">
+      <span class="c-ico" id="c-ico" aria-hidden="true"></span>
+      <input id="c-search" type="search" placeholder="Search chats" aria-label="Search chats by title and message text" aria-controls="convs" autocomplete="off" spellcheck="false">
+      <kbd id="c-kbd" aria-hidden="true"></kbd>
+    </div>
+    <div class="convs" id="convs" aria-live="polite"></div>
     <div class="local-box">
       <p><svg class="pix" viewBox="0 0 8 8" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 0h4v1H2zM1 1h1v2H1zM6 1h1v2H6zM0 3h8v4H0z"/><path fill="#101211" d="M3 4h2v2H3z"/></svg><span>Chats and personas are saved only in this browser. Prompts and persona instructions pass through our server to the model and are not stored.</span></p>
       <div class="row">
-        <button class="btn small ghost" id="export" type="button">Export</button>
-        <button class="btn small ghost" id="wipe" type="button">Wipe</button>
+        <button class="btn small ghost" id="export" type="button" aria-label="Export all chats and personas saved in this browser as a JSON file" title="Download every chat and persona saved in this browser as one JSON file. Built here, nothing is sent.">Export</button>
+        <button class="btn small ghost" id="wipe" type="button" aria-label="Wipe: delete every chat saved in this browser" title="Delete every chat saved in this browser. Personas stay. Tap twice to confirm.">Wipe</button>
       </div>
     </div>
-    <div class="side-legal"><a href="/docs#terms">Terms</a> · <a href="/docs#privacy">Privacy</a> · <a href="/account#export">What we store</a></div>
+    <div class="side-legal"><a href="/docs#terms">Terms</a> · <a href="/docs#privacy">Privacy</a> · <a href="/account#export">What we store</a><span class="keys-link"> · <button class="linkbtn" id="keys-btn" type="button" aria-haspopup="dialog" aria-controls="keys">Shortcuts</button></span></div>
   </aside>
 
   <section class="main">
     <div class="bar">
       <button class="icon-btn side-toggle" id="side-toggle" type="button" aria-label="Show chats"></button>
       <button class="model-btn" id="model-btn" type="button" aria-haspopup="dialog">
-        <span class="tag zdr" title="Zero Data Retention: the provider keeps nothing after answering">ZDR</span>
+        <span class="tag zdr" title="Zero data retention: the model provider keeps nothing after answering">ZDR</span>
         <span class="nm" id="m-name">Loading models…</span>
         <span class="pr" id="m-rate"></span>
         <span class="car">▼</span>
       </button>
-      <a class="conf-link" id="m-conf" href="/models?conf=1" target="_blank" rel="noopener" hidden><span class="cd"></span>Enclave<span class="long"> · check attestation</span></a>
+      <a class="conf-link" id="m-conf" href="/models?conf=1" target="_blank" rel="noopener" hidden title="Confidential model: it runs inside a hardware enclave. The attestation is a signed report that proves which code runs there."><span class="cd"></span>Enclave<span class="long"> · check attestation</span></a>
       <span class="p-chip" id="p-chip" hidden><span class="p-dot"></span><span class="p-chip-n" id="p-chip-n"></span><button type="button" id="p-chip-x" aria-label="Chat without this persona">×</button></span>
       <div class="meter" id="meter"></div>
+      <button class="icon-btn" id="md-export" type="button" aria-label="Export this chat as Markdown" title="Export this chat as Markdown (.md). The file is built in this browser." hidden></button>
+    </div>
+    <div class="ghost-bar" id="ghost-bar" role="status" hidden>
+      <span class="g-ico" id="g-ico" aria-hidden="true"></span>
+      <span class="g-txt"><b>Ghost mode:</b> this chat is not saved, not even in this browser.</span>
+      <button class="act" id="ghost-off" type="button" aria-label="Turn ghost mode off and go back to saved chats">Turn off</button>
     </div>
 
     <div class="thread-wrap" id="thread-wrap">
@@ -301,10 +386,11 @@
     <div class="composer">
       <div class="att" id="att" hidden></div>
       <div class="web-note" id="web-note" hidden></div>
+      <div class="edit-note" id="edit-note" hidden></div>
       <form id="form" autocomplete="off">
         <button class="att-btn" id="att-btn" type="button" aria-label="Attach a PDF" title="Attach a PDF. Its text is read in this browser."></button>
         <input type="file" id="att-file" accept="application/pdf,.pdf" hidden>
-        <button class="web-btn" id="web-btn" type="button" aria-pressed="false" title="Search the web for this message only. Off by default.">Web</button>
+        <button class="web-btn" id="web-btn" type="button" aria-pressed="false" aria-label="Web search, for this message only" title="Web search: the model gets fresh pages from the web for this message only. Off by default. Needs a balance, and the search company keeps its own logs.">Web</button>
         <label class="sr" for="prompt">Message</label>
         <textarea id="prompt" rows="1" placeholder="Ask anything."></textarea>
         <button class="btn" id="send" type="submit">Send</button>
@@ -344,7 +430,7 @@
       <label class="label" for="pe-name">Name</label>
       <input class="input" id="pe-name" maxlength="40" placeholder="e.g. Contract reader">
       <div class="label">Model</div>
-      <button class="model-btn pe-model" id="pe-model" type="button"><span class="tag zdr">ZDR</span><span class="nm" id="pe-model-n">Pick a model</span><span class="pr" id="pe-model-r"></span><span class="car">▼</span></button>
+      <button class="model-btn pe-model" id="pe-model" type="button"><span class="tag zdr" title="Zero data retention: the model provider keeps nothing after answering">ZDR</span><span class="nm" id="pe-model-n">Pick a model</span><span class="pr" id="pe-model-r"></span><span class="car">▼</span></button>
       <label class="label" for="pe-instr">Instructions</label>
       <textarea class="input" id="pe-instr" rows="8" placeholder="How should the model answer? Tone, format, what to avoid."></textarea>
       <div class="pe-meta"><span>Sent as the first message of every request in a chat with this persona. Visible in "What we sent".</span><span id="pe-count" class="num">0 / 6,000</span></div>
@@ -356,6 +442,12 @@
       <button class="btn small" id="pe-save" type="submit">Save persona</button>
     </div>
   </form>
+</div>
+
+<!-- Daftar pintasan papan ketik (⌘/ atau Ctrl+/) -->
+<div class="keys-pop" id="keys" role="dialog" aria-modal="false" aria-labelledby="keys-h" hidden>
+  <div class="keys-top"><span class="label" id="keys-h">Keyboard shortcuts</span><button class="act" id="keys-x" type="button" aria-label="Close shortcuts">Close</button></div>
+  <ul class="keys-list" id="keys-list"></ul>
 </div>
 
 <!-- Laci: apa yang dikirim ke OpenRouter -->

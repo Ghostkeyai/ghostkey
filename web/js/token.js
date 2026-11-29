@@ -3,7 +3,7 @@
 // dan verifikasi on-chain: GhostLedger.verify(hour, wallet, creditMicro, proof) lewat eth_call langsung dari browser.
 import {
   api, chrome, getConfig, esc, usd, int, compact, short, pct, copy, pix, paintIcons, hourLabel, ago,
-  addrUrl, txUrl, tokenUrl, blockUrl, sourcifyUrl, isAddr, ethCall, RPC_URLS,
+  addrUrl, txUrl, tokenUrl, blockUrl, sourcifyUrl, isAddr, ethCall, RPC_URLS, connect, toast,
 } from '/js/common.js';
 import { mountFees } from '/js/fees.js';
 import { mountChart } from '/js/chart.js';
@@ -236,6 +236,89 @@ async function rootCheck(btn) {
   } finally { btn.disabled = false; }
 }
 
+// ---------- My Ghost Credit: perkiraan putaran berikut, progres 100K, peringkat, 48 jam, kredit → pesan ----------
+// Perkiraan = jatah holder yang menunggu di escrow (/api/fees) × bagian dompet ini di jam terakhir yang diposting.
+// Itu perkiraan, bukan janji: saldo semua dompet bisa berubah sebelum jam berikutnya dipotret.
+const REF_MODELS = [/^deepseek\/deepseek-v4\.1-flash$/, /^anthropic\/claude-haiku/];
+const MSG_IN = 1500, MSG_OUT = 600;   // ukuran satu pesan rata-rata untuk konversi kredit → pesan
+let mgcTimer = null;
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function roll(el, to, fmt) {
+  if (!el) return;
+  const from = Number(el.dataset.v || 0), t0 = performance.now(), dur = reduceMotion() ? 0 : 900;
+  el.dataset.v = to;
+  const step = (t) => {
+    const k = dur ? Math.min(1, (t - t0) / dur) : 1, e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(from + (to - from) * e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+const perMsg = (m) => (MSG_IN * Number(m.in) + MSG_OUT * Number(m.out)) / 1e6;
+function msgLine(usdAmt, refs) {
+  const parts = refs.map((m) => `≈ ${int(Math.floor(usdAmt / perMsg(m)))} messages on ${esc(m.name)}`);
+  return parts.length ? parts.join(' · ') : '';
+}
+function spark(credits) {
+  const byH = new Map(credits.map((c) => [Number(c.hour), Number(c.creditUsd || 0)]));
+  const last = credits.length ? Math.max(...credits.map((c) => Number(c.hour))) : Math.floor(Date.now() / 3.6e6) - 1;
+  const hours = Array.from({ length: 48 }, (_, i) => last - 47 + i), vals = hours.map((h) => byH.get(h) || 0);
+  const max = Math.max(...vals, 1e-9), W = 600, H = 72;
+  const bw = W / 48;
+  const bars = vals.map((v, i) => `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - (v / max) * (H - 6)).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${Math.max(v ? 2 : 1, (v / max) * (H - 6)).toFixed(1)}" fill="${v ? 'var(--mint)' : '#ffffff14'}"><title>${esc(hourLabel(hours[i]))}: ${usd(v, { max: 6 })}</title></rect>`).join('');
+  return `<svg class="mgc-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Ghost Credit per hour, last 48 hours">${bars}</svg>
+    <div class="mgc-axis"><span>${esc(hourLabel(hours[0]))}</span><span>${esc(hourLabel(hours.at(-1)))}</span></div>`;
+}
+async function myCredit(r, wallet) {
+  const box = $('#mgc');
+  if (!box) return;
+  clearInterval(mgcTimer);
+  const credits = r.credits || [];
+  const [ledger, models] = await Promise.all([api('/api/ledger?limit=12').catch(() => []), api('/api/models').catch(() => [])]);
+  const refs = REF_MODELS.map((re) => models.find((m) => re.test(m.id))).filter(Boolean);
+  const lastPosted = (Array.isArray(ledger) ? ledger : []).find((h) => Number(h.entries) > 0);
+  let share = 0, rank = null, of = null;
+  if (lastPosted) {
+    try {
+      const d = await api(`/api/ledger/${lastPosted.hour}`);
+      const es = (d.entries || []).slice().sort((a, b) => b.creditMicro - a.creditMicro);
+      const i = es.findIndex((e) => e.wallet.toLowerCase() === wallet.toLowerCase());
+      of = es.length;
+      if (i >= 0) { rank = i + 1; share = es[i].creditMicro / Math.max(1, Number(d.distributedMicro)); }
+    } catch {}
+  }
+  const min = Number(cfg.minTokens ?? 100000), bal = r.balanceNow == null ? null : Number(r.balanceNow);
+  const prog = bal == null ? 0 : Math.min(1, bal / min);
+  const total = Number(r.totalCreditedUsd || 0);
+  box.innerHTML = `<div class="mgc">
+    <div class="mgc-main">
+      <span class="label"><i class="mgc-dot" aria-hidden="true"></i>Next Ghost Credit run · estimate</span>
+      <div class="mgc-big" id="mgc-next">$0.000000</div>
+      <p class="hint" id="mgc-next-sub">${rank ? `Your share of the last posted hour (${esc(hourLabel(lastPosted.hour))}): ${(share * 100).toFixed(2)}%, rank ${rank} of ${of} wallets.` : 'This wallet was not paid in the last posted hour, so there is no share to project yet.'}</p>
+      <p class="hint mgc-msgs" id="mgc-next-msgs"></p>
+    </div>
+    <div class="mgc-side">
+      <div><span class="label">Toward the 100K line</span>
+        <div class="mgc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(prog * 100)}"><i style="--w:${(prog * 100).toFixed(1)}%"></i></div>
+        <p class="hint">${bal == null ? 'Balance unavailable right now.' : r.excluded ? 'This address is excluded (team or system wallet).' : bal >= min ? `Qualifies: ${(bal / min).toFixed(1)}× the minimum. It counts the average of four readings each hour.` : `${int(Math.ceil(min - bal))} $GHOST to go. It counts the average of four readings each hour.`}</p></div>
+      <div><span class="label">Received so far</span><div class="mgc-total" id="mgc-total">${usd(0, { max: 2 })}</div><p class="hint mgc-msgs">${total > 0 ? msgLine(total, refs) : 'Nothing yet.'}</p></div>
+    </div>
+    <div class="mgc-chart"><span class="label">Last 48 hours</span>${spark(credits)}</div>
+    <p class="src mgc-note">The estimate multiplies the holder share waiting in escrow (<a href="/api/fees" target="_blank" rel="noopener">/api/fees</a>) by this wallet's share of the last posted hour. Balances move, so the real figure can differ. A message here means about ${int(MSG_IN)} tokens in and ${int(MSG_OUT)} out. Ghost Credit is AI credit, not cash.</p>
+  </div>`;
+  roll($('#mgc-total'), total, (v) => usd(v, { max: 2 }));
+  const tick = async () => {
+    try {
+      const f = await api('/api/fees');
+      const est = Number(f.pending?.holdersUsd || 0) * share;
+      roll($('#mgc-next'), est, (v) => usd(v, { min: 6, max: 6 }));
+      const m = $('#mgc-next-msgs'); if (m) m.innerHTML = est > 0 ? msgLine(est, refs) : '';
+    } catch {}
+  };
+  tick();
+  mgcTimer = setInterval(tick, 60_000);
+}
+
 // ---------- Cek dompet ----------
 async function checkWallet(w, focusHour) {
   const out = $('#check-out');
@@ -246,7 +329,7 @@ async function checkWallet(w, focusHour) {
   catch (e) { out.innerHTML = `<p class="err-line">${e.status === 429 ? 'Too many checks. Wait a minute.' : `Could not check this wallet (${esc(e.message)}).`}</p>`; return; }
   const credits = r.credits || [];
   const total = r.totalCreditedUsd ?? credits.reduce((a, c) => a + Number(c.creditUsd || 0), 0);
-  out.innerHTML = `<div class="grid-4" style="margin-bottom:16px">
+  out.innerHTML = `<div id="mgc"></div><div class="grid-4" style="margin-bottom:16px">
       <div class="panel"><span class="label">Wallet</span><p class="mono" style="margin-top:10px;font-size:13px;overflow-wrap:anywhere"><a class="link" href="${addrUrl(r.wallet || w)}" target="_blank" rel="noopener">${esc(r.wallet || w)}</a></p></div>
       <div class="panel"><span class="label">$GHOST now</span><div class="bignum" style="font-size:28px;margin-top:10px">${cfg.ghostToken && r.balanceNow != null ? int(Math.floor(Number(r.balanceNow))) : '—'}</div>${cfg.ghostToken ? `<a class="src" href="${tokenUrl(cfg.ghostToken)}?tab=holders" target="_blank" rel="noopener">holders on Blockscout ↗</a>` : '<p class="hint">Not launched yet</p>'}</div>
       <div class="panel"><span class="label">Qualifies now</span><div class="bignum" style="font-size:28px;margin-top:10px">${r.eligibleNow == null ? '—' : r.eligibleNow ? 'Yes' : 'No'}</div><p class="hint">min ${compact(cfg.minTokens ?? 100000)} average</p></div>
@@ -266,6 +349,7 @@ async function checkWallet(w, focusHour) {
     : `<div class="empty">${pix('coin', 32)}<span>No Ghost Credit for this wallet yet.</span></div>`}
     <p class="src" style="margin-top:12px">Source: <a href="/api/holder/${esc(r.wallet || w)}" target="_blank" rel="noopener">/api/holder/${esc(short(r.wallet || w))} ↗</a> · on-chain check via ${esc(new URL(RPC_URLS[0]).host)}</p>`;
   if (focusHour) out.querySelector('tr.sel .vbtn')?.click();
+  myCredit(r, r.wallet || w);
 }
 
 // Verifikasi manual
@@ -308,6 +392,10 @@ async function init() {
     checkWallet(w);
   });
   $('#v-run').onclick = manualVerify;
+  $('#check-connect').onclick = async () => {
+    try { const a = await connect(); $('#check-in').value = a; $('#check-form').requestSubmit(); }
+    catch (e) { if (e?.message) toast(e.message); }
+  };
   const p = new URLSearchParams(location.search);
   if (p.get('wallet')) { $('#check-in').value = p.get('wallet'); checkWallet(p.get('wallet'), p.get('hour')); }
   if (location.hash) setTimeout(() => document.querySelector(location.hash)?.scrollIntoView(), 50);

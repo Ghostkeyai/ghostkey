@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/chrome.css">
 <link rel="stylesheet" href="/css/landing.css">
+<link rel="stylesheet" href="/css/v2.css">
 <link rel="stylesheet" href="/css/fees.css">
 <script>document.documentElement.classList.add('js')</script>
 <script type="importmap">
@@ -98,10 +99,10 @@
     <!-- Angka live: hanya data dari /api/stats -->
     <div class="wrap">
       <div class="strip" id="strip">
-        <div class="st"><b data-count="messages">0</b><span>Messages served</span></div>
-        <div class="st"><b data-count="tokensServed" data-fmt="compact">0</b><span>Tokens served</span></div>
-        <div class="st"><b data-count="holderCreditPaidUsd" data-fmt="usd">$0</b><span>Ghost Credit paid</span></div>
-        <div class="st"><b data-count="hoursPosted">0</b><span>Hours posted on-chain</span></div>
+        <div class="st" data-o="3"><b data-count="messages">0</b><span>Messages served</span></div>
+        <div class="st" data-o="4"><b data-count="tokensServed" data-fmt="compact">0</b><span>Tokens served</span></div>
+        <div class="st" data-o="1"><b data-count="holderCreditPaidUsd" data-fmt="usd">$0</b><span>Ghost Credit paid</span></div>
+        <div class="st" data-o="2"><b data-count="hoursPosted">0</b><span>Hours posted on-chain</span></div>
         <a class="st-src" href="/api/stats" target="_blank" rel="noopener"><span class="dotlive"></span><span id="strip-when">Live from /api/stats</span></a>
       </div>
     </div>
