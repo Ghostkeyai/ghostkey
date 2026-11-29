@@ -19,11 +19,11 @@ html.v2 .nav .btn, html.v2 #nav .btn { background: transparent; color: var(--ink
 /* pita angka: garis rambut, pemisah vertikal, kredit Ghost di depan */
 html.v2 .strip { grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0; margin-top: 44px; align-items: stretch; }
 html.v2 .strip::before { display: none; }
-html.v2 .st { padding: 22px 24px; border-left: 1px solid var(--line); }
-html.v2 .st:first-child { border-left: 0; padding-left: 0; }
-html.v2 .st b { font-weight: 300; letter-spacing: -.02em; }
-html.v2 .st span { font: 400 12px/1.3 var(--font-ui); text-transform: none; letter-spacing: 0; color: var(--dim); }
-html.v2 .st[data-o="1"] { order: 1; } html.v2 .st[data-o="2"] { order: 2; } html.v2 .st[data-o="3"] { order: 3; } html.v2 .st[data-o="4"] { order: 4; }
+html.v2 .strip .st { padding: 22px 24px; border-left: 1px solid var(--line); }
+html.v2 .strip .st:first-child { border-left: 0; padding-left: 0; }
+html.v2 .strip .st b { font-weight: 300; letter-spacing: -.02em; }
+html.v2 .strip .st span { font: 400 12px/1.3 var(--font-ui); text-transform: none; letter-spacing: 0; color: var(--dim); }
+html.v2 .strip .st[data-o="1"] { order: 1; } html.v2 .strip .st[data-o="2"] { order: 2; } html.v2 .strip .st[data-o="3"] { order: 3; } html.v2 .strip .st[data-o="4"] { order: 4; }
 html.v2 .st-src { grid-column: 1 / -1; order: 9; padding: 12px 0; border-top: 1px solid var(--line); }
 html.v2 .lastrun { grid-column: 1 / -1; order: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); font: 400 14px/1.4 var(--font-ui); color: var(--dim); }
 html.v2 .lastrun b { color: var(--ink); font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -32,7 +32,7 @@ html.v2 .lastrun a { color: var(--dim); margin-left: auto; font-size: 13px; }
 @keyframes v2pulse { 0% { box-shadow: 0 0 0 0 #9ff0c866; } 70% { box-shadow: 0 0 0 9px #9ff0c800; } 100% { box-shadow: 0 0 0 0 #9ff0c800; } }
 @media (max-width: 760px) {
   html.v2 .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  html.v2 .st { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); }
+  html.v2 .strip .st { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); }
   html.v2 .lastrun a { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { html.v2 .lastrun .now { animation: none; } }
