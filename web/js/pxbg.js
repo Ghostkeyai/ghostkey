@@ -34,7 +34,7 @@ export function mountPixelBg() {
     return { x: anywhere ? rnd() * W : -6, y: Math.floor(rnd() * H), v: .25 + rnd() * .5, len: 2 + Math.floor(rnd() * 4), stripAt: rnd() < .45 ? W * (.35 + rnd() * .45) : Infinity };
   }
   function newGhost(anywhere) {
-    return { x: rnd() * (W - 8), y: anywhere ? rnd() * H : H + 10, v: .05 + rnd() * .07, ph: rnd() * 6, a: .08 + rnd() * .07 + (document.documentElement.classList.contains('v2') ? .01 : 0) };
+    return { x: rnd() * (W - 8), y: anywhere ? rnd() * H : H + 10, v: .05 + rnd() * .07, ph: rnd() * 6, a: document.documentElement.classList.contains('v2') ? .035 + rnd() * .035 : .08 + rnd() * .07 };   // v2: lebih gelap, samar
   }
   const px = (x, y, c, a) => { g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`; g.fillRect(x | 0, y | 0, 1, 1); };
 
