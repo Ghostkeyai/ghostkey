@@ -80,6 +80,17 @@ async function lastPayout(root) {
   } catch { c.querySelector('[data-last-sub]').textContent = 'Ledger unavailable right now.'; }
 }
 
+// Saat escrow kosong: tampilkan pembagian KLAIM TERAKHIR (angka asli dari dua transfer klaim itu) di tempat bilah "Waiting now"
+function lastSplit(d) {
+  const L = d.claimed?.last; if (!L?.txs) return '';
+  const h = L.txs.find((x) => x.kind === 'to_treasury'), o = L.txs.find((x) => x.kind === 'to_owner');
+  if (!h?.wei || !o?.wei) return '';
+  const px = d.ethUsd || 0, u = (w) => Number(BigInt(w)) / 1e18 * px;
+  const tot = (BigInt(h.wei) + BigInt(o.wei)).toString();
+  const at = new Date(L.at).toISOString().slice(11, 16);
+  return bar(h.wei, o.wei, u(h.wei), u(o.wei), `Last claim at ${at} UTC (${ETH(tot)}): already split, next one after Pons' hook sends this hour's fees`);
+}
+
 function full(d) {
   const p = d.pending, c = d.claimed;
   if (!d.token) return '<p class="hint">Creator fees appear here once $GHOST is live.</p>';
@@ -98,6 +109,7 @@ function full(d) {
         ${lastTx ? `<a class="proof-link" href="${txUrl(lastTx)}" target="_blank" rel="noopener">Last claim tx</a>` : ''}</div>
     </div>
     ${p && BigInt(p.totalWei || '0') > 0n ? bar(p.holdersWei, p.teamWei, p.holdersUsd, p.teamUsd, `Waiting now (${ETH(p.totalWei)}) — split at the next claim`)
+      : p && lastSplit(d) ? lastSplit(d)
       : p ? `<p class="hint fz-wait">Nothing waiting right now: this hour's fees are still with Pons' Uniswap v4 hook. They move to escrow about once an hour and are split 25 / 75 at the next claim.</p>` : ''}
     ${c.count ? bar(c.holdersWei, c.teamWei, c.holdersUsd, c.teamUsd, 'Already claimed and sent') : ''}
     <p class="hint fz-note">Since graduation on Nov 28, Pons' Uniswap v4 hook collects the fees on every trade and moves them to escrow about once an hour. Our server claims escrow at minute :${String(d.harvestMinute ?? 50).padStart(2, '0')} every hour and sends 25% to the Ghost Credit pool and 75% to the team wallet, each as its own transaction. Read live from Robinhood Chain · updated ${ago(d.updatedAt)} · <a class="link" href="/api/fees" target="_blank" rel="noopener">/api/fees</a></p>`;
