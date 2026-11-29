@@ -6,18 +6,41 @@ const $ = (s, el = document) => el.querySelector(s);
 const done = (el) => { el.classList.remove('wip'); el.classList.add('done'); $('.st', el).innerHTML = pix('check', 14); };
 const wip = (el) => { el.classList.remove('done'); el.classList.add('wip'); $('.st', el).innerHTML = ''; };
 
+const PHASES = ['shipped', 'now', 'next', 'later'];
 function counts() {
-  for (const ph of ['shipped', 'now', 'next', 'later']) {
+  let cur = -1;
+  PHASES.forEach((ph, i) => {
+    const sec = $(`[data-phase="${ph}"]`);
     const items = document.querySelectorAll(`[data-phase="${ph}"] .item`);
-    const d = [...items].filter((i) => i.classList.contains('done')).length;
+    const d = [...items].filter((x) => x.classList.contains('done')).length;
     const t = $(`[data-count="${ph}"]`);
     if (t) t.textContent = d ? `${d} of ${items.length} done` : `${items.length} items`;
-  }
+    const all = items.length > 0 && d === items.length;
+    if (!all && cur < 0) cur = i;
+    sec.classList.toggle('is-done', all);
+    // fase selesai: chip "Done" (kecuali yang sudah bertuliskan hijau, mis. "All shipped")
+    const chip = $('.phase-h .chip', sec);
+    if (all && chip && !chip.classList.contains('ok')) { chip.className = 'chip ok'; chip.textContent = 'Done'; }
+  });
+  if (cur < 0) cur = PHASES.length - 1;
+  const stops = document.querySelectorAll('#route .stop');
+  stops.forEach((st, i) => {
+    const sec = $(`[data-phase="${PHASES[i]}"]`);
+    st.classList.toggle('done', sec.classList.contains('is-done'));
+    st.classList.toggle('now', i === cur && !sec.classList.contains('is-done'));
+    sec.classList.toggle('is-now', i === cur && !sec.classList.contains('is-done'));
+  });
+  // hantu berdiri di fase yang sedang berjalan, garis terisi sampai situ
+  const g = $('.rm-ghost'); if (g && stops[cur] && g.parentElement !== stops[cur]) stops[cur].insertBefore(g, stops[cur].children[1]);
+  const route = $('#route');
+  route.style.setProperty('--fill-h', `${cur * 25 + 12.5}%`);
+  route.style.setProperty('--fill-v', `${(cur / (PHASES.length - 1)) * 100}%`);
 }
 
 async function main() {
   chrome();
   $('.rm-ghost').innerHTML = pix('ghost', 36);
+  counts();
   // centang untuk item yang memang sudah selesai di HTML
   for (const el of document.querySelectorAll('.item.done')) done(el);
   const cfg = await getConfig();

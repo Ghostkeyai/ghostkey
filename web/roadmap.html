@@ -32,14 +32,14 @@
       <div class="route" id="route" aria-label="Roadmap progress">
         <div class="route-track" aria-hidden="true"><i class="route-fill"></i></div>
         <a class="stop done" href="#shipped"><span class="dot"></span><b>01</b><span class="nm">Shipped</span><span class="ct" data-count="shipped"></span></a>
-        <a class="stop now" href="#now"><span class="dot"></span><span class="rm-ghost" aria-hidden="true"></span><b>02</b><span class="nm">Launch week</span><span class="ct" data-count="now"></span></a>
-        <a class="stop" href="#next"><span class="dot"></span><b>03</b><span class="nm">Next</span><span class="ct" data-count="next"></span></a>
-        <a class="stop" href="#later"><span class="dot"></span><b>04</b><span class="nm">Later</span><span class="ct" data-count="later"></span></a>
+        <a class="stop done" href="#now"><span class="dot"></span><b>02</b><span class="nm">Launch week</span><span class="ct" data-count="now"></span></a>
+        <a class="stop done" href="#next"><span class="dot"></span><b>03</b><span class="nm">Next</span><span class="ct" data-count="next"></span></a>
+        <a class="stop now" href="#later"><span class="dot"></span><span class="rm-ghost" aria-hidden="true"></span><b>04</b><span class="nm">Later</span><span class="ct" data-count="later"></span></a>
       </div>
     </div>
   </section>
 
-  <section class="sec phase" id="shipped" data-phase="shipped">
+  <section class="sec phase is-done" id="shipped" data-phase="shipped">
     <div class="wrap phase-grid">
       <div class="phase-h">
         <span class="pnum">01</span>
@@ -58,13 +58,13 @@
     </div>
   </section>
 
-  <section class="sec phase" id="now" data-phase="now">
+  <section class="sec phase is-done" id="now" data-phase="now">
     <div class="wrap phase-grid">
       <div class="phase-h">
         <span class="pnum">02</span>
         <h2>Launch week</h2>
         <p>The token went live, and trading fees started turning into AI credit for holders. Built and shipped in the first day.</p>
-        <span class="chip wait">Happening now</span>
+        <span class="chip ok">Done</span>
       </div>
       <div class="items">
         <article class="item" id="it-token"><span class="st"></span><div><h3>$GHOST live, graduated to Uniswap V4</h3><p id="tok-line">The contract address goes here the moment it exists.</p><span class="links" id="tok-links"></span></div></article>
@@ -77,7 +77,7 @@
     </div>
   </section>
 
-  <section class="sec phase" id="next" data-phase="next">
+  <section class="sec phase is-done" id="next" data-phase="next">
     <div class="wrap phase-grid">
       <div class="phase-h">
         <span class="pnum">03</span>
@@ -97,13 +97,13 @@
     </div>
   </section>
 
-  <section class="sec phase" id="later" data-phase="later">
+  <section class="sec phase is-now" id="later" data-phase="later">
     <div class="wrap phase-grid">
       <div class="phase-h">
         <span class="pnum">04</span>
         <h2>Later</h2>
-        <p>Ideas we want to build. No dates until the work starts.</p>
-        <span class="chip">No date yet</span>
+        <p>Ideas we want to build, picked up one at a time. No dates until the work starts.</p>
+        <span class="chip wait">Building from here</span>
       </div>
       <div class="items">
         <article class="item"><span class="st"></span><div><h3>Private image generation</h3><p>Only image models with a zero-retention endpoint. Images come straight back to you. Our database keeps the model, cost and time, not the image.</p></div></article>
