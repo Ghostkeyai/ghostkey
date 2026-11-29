@@ -286,7 +286,18 @@ export function mountGhost(host, { pixel = 4 } = {}) {
   let waveAt = 1.6, waveLen = 2.2, hopAt = -10;
   const t0 = performance.now();
   const now = () => (performance.now() - t0) / 1000;
-  const greet = () => { const t = now(); if (t - waveAt > waveLen) { waveAt = t; hopAt = t; } };
+  // gestur lucu: bergiliran sendiri tiap 7–11 dtk; klik = gestur berikutnya
+  const GESTS = ['wave', 'spin', 'twirl', 'shy', 'jump'];
+  const GLEN = { spin: 1.15, twirl: 1.5, shy: 2.1, jump: 1.0 };
+  let gest = null, gestAt = -10, gestIdx = 0, nextGest = 7;
+  const play = (name) => {
+    const t = now();
+    if ((gest && t - gestAt < (GLEN[gest] || 0)) || (t - waveAt >= 0 && t - waveAt < waveLen)) return;
+    if (name === 'wave') { waveAt = t; hopAt = t; gest = null; }
+    else { gest = name; gestAt = t; }
+    nextGest = t + 7 + Math.random() * 4;
+  };
+  const greet = () => { gestIdx = (gestIdx + 1) % GESTS.length; play(GESTS[gestIdx]); };
   host.addEventListener('pointerdown', greet);
 
   const P = ghost.parts;
@@ -311,7 +322,7 @@ export function mountGhost(host, { pixel = 4 } = {}) {
     P.eyes.forEach((e) => { e.visible = !waving; e.scale.y = closed ? 0.12 : 1; });
     P.happy.forEach((a) => { a.visible = waving; });
     P.smile.visible = !waving; P.mouth.visible = waving;
-    if (!waving && t - waveAt > 9 + Math.random() * 0.02) { waveAt = t + 0.001; }
+    if (!waving && t > nextGest) play(GESTS[(Math.random() * GESTS.length) | 0]);
 
     // kilau kunci tiap ±3,4 detik
     if (t > glintAt + 1.1) glintAt = t + 2.2 + Math.random() * 1.6;
@@ -338,6 +349,41 @@ export function mountGhost(host, { pixel = 4 } = {}) {
     ghost.root.rotation.y = Math.max(-0.9, Math.min(0.9, (m.sx * 0.7 + bias.sx) * 0.55));
     ghost.root.rotation.x = (m.sy * 0.8 + bias.sy) * 0.16;
 
+    // ---- gestur ----
+    if (gest) {
+      const len = GLEN[gest], gt2 = t - gestAt, q = Math.min(1, Math.max(0, gt2 / len));
+      const ease = q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2;          // easeInOutQuad
+      const env = Math.sin(Math.min(1, q * 1.0) * Math.PI);                          // naik-turun 0→1→0
+      const happy = (on) => { P.eyes.forEach((e) => { e.visible = !on; }); P.happy.forEach((x) => { x.visible = on; }); P.smile.visible = !on; P.mouth.visible = on; };
+      if (gest === 'spin') {
+        ghost.root.rotation.y += ease * Math.PI * 2;
+        ghost.root.position.y += env * 0.12;
+        happy(q > 0.05 && q < 0.95);
+      } else if (gest === 'twirl') {
+        P.keyPivot.rotation.z += ease * Math.PI * 4;
+        P.armR.rotation.z += env * 0.55;
+        P.goldMat.emissiveIntensity = Math.max(P.goldMat.emissiveIntensity, env * 0.7);
+        P.glint.scale.setScalar(Math.max(P.glint.scale.x, env * 2.4));
+        happy(q > 0.1 && q < 0.9);
+      } else if (gest === 'shy') {
+        const up = Math.min(1, q / 0.2) * Math.min(1, (1 - q) / 0.2);
+        P.armL.rotation.z = -up * 2.35;
+        P.armR.rotation.z = up * 1.9;
+        P.eyes.forEach((e) => { e.visible = true; e.scale.y = up > 0.5 ? 0.12 : 1; });
+        P.happy.forEach((x) => { x.visible = false; });
+        ghost.body.scale.multiplyScalar(1 - up * 0.05);
+        ghost.root.rotation.x += up * 0.18;
+        ghost.root.rotation.z += Math.sin(gt2 * 9) * 0.04 * up;
+      } else if (gest === 'jump') {
+        const j = Math.abs(Math.sin(q * Math.PI * 2)) * 0.34 * (1 - q * 0.3);
+        ghost.root.position.y += j;
+        ghost.body.scale.set(1 - j * 0.1, 1 + j * 0.16, 1);
+        P.armL.rotation.z = -1.6 * env; P.armR.rotation.z = 1.1 * env;
+        happy(true);
+      }
+      if (q >= 1) { gest = null; happy(false); }
+    }
+
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
   }
@@ -362,6 +408,7 @@ export function mountGhost(host, { pixel = 4 } = {}) {
 
   return {
     wave: greet,
+    play,
     hop() { hopAt = now(); },
     look(x = 0, y = 0) { bias.x = x; bias.y = y; },
     dispose() {

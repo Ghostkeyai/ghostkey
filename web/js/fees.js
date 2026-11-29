@@ -85,23 +85,29 @@ function full(d) {
   if (!d.token) return '<p class="hint">Creator fees appear here once $GHOST is live.</p>';
   const lastTx = c.last?.claimTx;
   return `${clockHtml(d)}<div class="fz-cells">
-      <div><span class="label">Pons curve (closed Nov 28)</span><b class="num">${p ? ETH(p.inCurveWei) : '—'}</b><small>${p ? $usd(Number(BigInt(p.inCurveWei)) / 1e18 * (d.ethUsd || 0)) : 'chain unavailable'}</small>
-        ${d.curve ? `<a class="proof-link" href="${addrUrl(d.curve)}" target="_blank" rel="noopener">Curve contract</a>` : ''}</div>
+      ${d.graduated
+        ? `<div><span class="label">Last arrival from Pons' hook</span><b class="num">${d.lastCredit ? ETH(d.lastCredit.wei) : '—'}</b><small>${d.lastCredit ? `${$usd(Number(BigInt(d.lastCredit.wei)) / 1e18 * (d.ethUsd || 0))} · at ${new Date(d.lastCredit.at).toISOString().slice(11, 16)} UTC` : 'none in the last 2 hours'}</small>
+          ${d.lastCredit?.tx ? `<a class="proof-link" href="${txUrl(d.lastCredit.tx)}" target="_blank" rel="noopener">Arrival tx</a>` : ''}</div>`
+        : `<div><span class="label">In the Pons curve</span><b class="num">${p ? ETH(p.inCurveWei) : '—'}</b><small>${p ? $usd(Number(BigInt(p.inCurveWei)) / 1e18 * (d.ethUsd || 0)) : 'chain unavailable'}</small>
+          ${d.curve ? `<a class="proof-link" href="${addrUrl(d.curve)}" target="_blank" rel="noopener">Curve contract</a>` : ''}</div>`}
       <div><span class="label">Ready in escrow</span><b class="num">${p ? ETH(p.inEscrowWei) : '—'}</b><small>${p && p.inEscrowWei != null ? $usd(Number(BigInt(p.inEscrowWei)) / 1e18 * (d.ethUsd || 0)) : ''}</small>
+        ${d.graduated && p && BigInt(p.inEscrowWei || '0') === 0n ? `<small class="fz-lc">Empty between arrivals: claimed at :${String(d.harvestMinute ?? 50).padStart(2, '0')} each hour.</small>` : ''}
         ${d.feeWallet ? `<a class="proof-link" href="${addrUrl(d.feeWallet)}" target="_blank" rel="noopener">Fee wallet</a>` : ''}</div>
       <div><span class="label">Claimed and split so far</span><b class="num">${ETH(c.wei)}</b><small>${c.count ? `≈ ${usd(c.usd, { max: 2 })} · ${c.count} claim${c.count === 1 ? '' : 's'}` : 'no claims yet'}</small>
         ${lastTx ? `<a class="proof-link" href="${txUrl(lastTx)}" target="_blank" rel="noopener">Last claim tx</a>` : ''}</div>
     </div>
-    ${p ? bar(p.holdersWei, p.teamWei, p.holdersUsd, p.teamUsd, `Waiting now (${ETH(p.totalWei)}) — split at the next claim`) : ''}
+    ${p && BigInt(p.totalWei || '0') > 0n ? bar(p.holdersWei, p.teamWei, p.holdersUsd, p.teamUsd, `Waiting now (${ETH(p.totalWei)}) — split at the next claim`)
+      : p ? `<p class="hint fz-wait">Nothing waiting right now: this hour's fees are still with Pons' Uniswap v4 hook. They move to escrow about once an hour and are split 25 / 75 at the next claim.</p>` : ''}
     ${c.count ? bar(c.holdersWei, c.teamWei, c.holdersUsd, c.teamUsd, 'Already claimed and sent') : ''}
-    <p class="hint fz-note">Pons collects the fees (on the curve until Nov 28, through its Uniswap V4 hook since graduation) and moves them to escrow. Our server claims escrow at minute :${String(d.harvestMinute ?? 50).padStart(2, '0')} every hour and sends 25% to the Ghost Credit pool and 75% to the team wallet, each as its own transaction. Read live from Robinhood Chain · updated ${ago(d.updatedAt)} · <a class="link" href="/api/fees" target="_blank" rel="noopener">/api/fees</a></p>`;
+    <p class="hint fz-note">Since graduation on Nov 28, Pons' Uniswap v4 hook collects the fees on every trade and moves them to escrow about once an hour. Our server claims escrow at minute :${String(d.harvestMinute ?? 50).padStart(2, '0')} every hour and sends 25% to the Ghost Credit pool and 75% to the team wallet, each as its own transaction. Read live from Robinhood Chain · updated ${ago(d.updatedAt)} · <a class="link" href="/api/fees" target="_blank" rel="noopener">/api/fees</a></p>`;
 }
 
 function compact(d) {
   const p = d.pending, c = d.claimed;
   if (!d.token || !p) return '';
   return `<span class="fz-dot" aria-hidden="true"></span><span class="label">Live</span>
-    <span>Waiting to be claimed: <b class="num">${ETH(p.totalWei, 4)}</b> ${p.totalUsd != null ? `<span class="dim">(${usd(p.totalUsd, { max: 2 })})</span>` : ''}</span>
+    ${d.graduated && BigInt(p.totalWei || '0') === 0n && d.lastCredit ? `<span>Last fees in from Pons' hook: <b class="num">${ETH(d.lastCredit.wei, 4)}</b> <span class="dim">at ${new Date(d.lastCredit.at).toISOString().slice(11, 16)} UTC</span></span>`
+      : `<span>Waiting to be claimed: <b class="num">${ETH(p.totalWei, 4)}</b> ${p.totalUsd != null ? `<span class="dim">(${usd(p.totalUsd, { max: 2 })})</span>` : ''}</span>`}
     <span class="mint">25% holders ${p.holdersUsd != null ? usd(p.holdersUsd, { max: 2 }) : ETH(p.holdersWei, 4)}</span>
     <span class="gold">75% team ${p.teamUsd != null ? usd(p.teamUsd, { max: 2 }) : ETH(p.teamWei, 4)}</span>
     ${c.count ? `<span class="dim">Claimed so far ${usd(c.usd, { max: 2 })}</span>` : ''}

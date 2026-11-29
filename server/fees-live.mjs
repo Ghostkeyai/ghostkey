@@ -53,6 +53,35 @@ async function readChain() {
     taxWei: BigInt(tax).toString(), baseFeeShareWei: (inCurve - BigInt(tax)).toString() };
 }
 
+// Sesudah graduasi, fee kreator ditahan dulu di hook Uniswap v4 milik Pons lalu dikreditkan ke FeeEscrow kira-kira
+// sekali sejam (event Credited). Di antara kiriman itu escrow memang 0, jadi kami tampilkan kiriman terakhir + jamnya.
+let creditCache = { at: 0, v: null };
+async function lastCredit(fee) {
+  if (!fee) return null;
+  if (Date.now() - creditCache.at < 300_000) return creditCache.v;
+  try {
+    const { rpcCall } = await import('./chain/rpc.mjs');
+    const { chainConfig } = await import('./chain/config.mjs');
+    const { FEE_ESCROW_ABI } = await import('./chain/abi.mjs');
+    const { Interface } = await import('ethers');
+    const E = new Interface(FEE_ESCROW_ABI), T = E.getEvent('Credited').topicHash;
+    const esc = chainConfig().feeEscrow, who = '0x' + fee.slice(2).toLowerCase().padStart(64, '0');
+    const head = parseInt(await rpcCall('eth_blockNumber'), 16);
+    let found = null;
+    for (let b = head; b > head - 80_000 && !found; b -= 10_000) {        // ±2,4 jam ke belakang, potongan 10k blok
+      const logs = await rpcCall('eth_getLogs', [{ address: esc, topics: [T, who], fromBlock: '0x' + Math.max(0, b - 9999).toString(16), toBlock: '0x' + b.toString(16) }]);
+      if (logs.length) found = logs.at(-1);
+    }
+    let v = null;
+    if (found) {
+      const blk = await rpcCall('eth_getBlockByNumber', [found.blockNumber, false]);
+      v = { at: parseInt(blk.timestamp, 16) * 1000, wei: BigInt('0x' + found.data.slice(2, 66)).toString(), by: '0x' + found.topics[2].slice(26), tx: found.transactionHash };
+    }
+    creditCache = { at: Date.now(), v };
+    return v;
+  } catch { return creditCache.v; }
+}
+
 async function build() {
   const out = { token: config.ghostToken || null, holderShareBps: config.holderShareBps, harvestMinute: config.harvestMinute, creditMinute: config.creditMinute,
     claimed: claimedTotals(), pending: null, ethUsd: null, updatedAt: Date.now() };
@@ -70,6 +99,7 @@ async function build() {
       totalWei: total.toString(), totalUsd: usdOf(total, px),
       ...split(total),
     };
+    if (ch.graduated) { const lc = await lastCredit(ch.feeWallet); if (lc) out.lastCredit = { ...lc, usd: usdOf(lc.wei, px) }; }
     out.pending.holdersUsd = usdOf(out.pending.holdersWei, px);
     out.pending.teamUsd = usdOf(out.pending.teamWei, px);
   } catch (e) { out.error = 'chain_unavailable'; }
