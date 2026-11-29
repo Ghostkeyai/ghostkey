@@ -431,7 +431,7 @@ function cspFor(html) {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://openrouter.ai https://rpc.mainnet.chain.robinhood.com https://robinhood-rpc.publicnode.com https://robinhoodchain.blockscout.com https://cdn.jsdelivr.net",
+    "connect-src 'self' https://openrouter.ai https://rpc.mainnet.chain.robinhood.com https://robinhood-rpc.publicnode.com https://robinhoodchain.blockscout.com https://cdn.jsdelivr.net https://api.dexscreener.com",
     "worker-src 'self' blob:",
     "frame-src https://dexscreener.com",
     "object-src 'none'",

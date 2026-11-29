@@ -163,3 +163,24 @@ html.v2 .kt-seg a:hover { background: #ffffff08; color: var(--mint); }
   html.v2 .kt-addr .hex { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { html.v2 .keytag::before { animation: none; display: none; } }
+
+/* kartu CA sedikit lebih kecil (±15%) */
+html.v2 .keytag { max-width: 470px; margin-left: auto; }
+html.v2 .kt-head { padding: 10px 18px 0; gap: 12px; }
+html.v2 .kt-ico { width: 38px; height: 38px; }
+html.v2 .kt-name { font-size: 22px; }
+html.v2 .kt-chain { font-size: 11.5px; }
+html.v2 .kt-state { font-size: 9px; padding: 6px 8px; }
+html.v2 .kt-main { padding: 14px 18px 0; }
+html.v2 .kt-addr { padding: 11px 12px 11px 13px; }
+html.v2 .kt-addr .hex { font-size: 13px; }
+html.v2 .kt-addr .cp { padding: 6px 8px; font-size: 9px; }
+html.v2 .kt-line { padding: 10px 18px 0; font-size: 12px; }
+html.v2 .kt-stats { margin: 12px 18px 0; }
+html.v2 .kt-stats div { padding: 9px 0 9px 12px; }
+html.v2 .kt-stats b { font-size: 18px; }
+html.v2 .kt-stats span { font-size: 10.5px; margin-top: 5px; }
+html.v2 .kt-actions { gap: 10px; padding: 13px 18px 16px; }
+html.v2 .kt-buy { padding: 12px 15px; font-size: 14px; }
+html.v2 .kt-seg a { padding: 9px 6px; font-size: 12.5px; }
+@media (max-width: 960px) { html.v2 .keytag { max-width: none; margin-left: 0; } }
