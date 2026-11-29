@@ -28,7 +28,7 @@ code.inline { font: 13px var(--font-mono); background: #ffffff0d; border: 1px so
 .brand .mark { width: 44px; height: 36px; image-rendering: pixelated; margin: -6px -4px -6px -6px; flex: none; }
 .brand b { font: 400 15px/1 var(--font-pixel); letter-spacing: .14em; }
 .nav-links { display: flex; gap: 4px; }
-.nav-links a { font: 400 12px/1 var(--font-pixel); letter-spacing: .05em; text-transform: uppercase; color: var(--dim); text-decoration: none; padding: 10px 10px; display: inline-flex; align-items: center; gap: 8px; }
+.nav-links a { font: 400 14.5px/1 var(--font-ui); letter-spacing: -.005em; color: var(--dim); text-decoration: none; padding: 10px 10px; display: inline-flex; align-items: center; gap: 8px; }
 .nav-links a:hover { color: var(--ink); }
 .nav-links a[aria-current="page"] { color: var(--ink); }
 .nav-links a[aria-current="page"]::before { content: ""; width: 6px; height: 6px; background: var(--mint); }
@@ -60,7 +60,7 @@ code.inline { font: 13px var(--font-mono); background: #ffffff0d; border: 1px so
 @media (max-width: 900px) {
   .nav > .wrap { gap: 12px; }
   .nav-links { display: none; position: absolute; top: var(--nav-h); left: 0; right: 0; flex-direction: column; gap: 0; background: var(--bg); border-bottom: 1px solid var(--line-2); padding: 8px 16px 18px; }
-  .nav-links a { padding: 16px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .nav-links a { padding: 16px 4px; border-bottom: 1px solid var(--line); font-size: 16px; }
   .nav.open .nav-links { display: flex; }
   .nav-burger { display: inline-flex; }
   .nav-right { gap: 6px; }
@@ -190,3 +190,6 @@ a.tag { text-decoration: none; }
 .loading-line { color: var(--dim); font-size: 14px; }
 .loading-line::after { content: "▮"; color: var(--mint); margin-left: 6px; animation: gk-blink 1s steps(2) infinite; }
 @keyframes gk-blink { 50% { opacity: 0; } }
+/* menu huruf biasa: jangan sampai tombol kanan terlipat di layar menengah */
+.nav .btn, .nav-right .btn { white-space: nowrap; }
+@media (min-width: 1081px) and (max-width: 1260px) { .nav-links { gap: 0; } .nav-links a { padding: 10px 7px; font-size: 14px; } }
