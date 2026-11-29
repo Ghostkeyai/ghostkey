@@ -28,13 +28,13 @@ export function mountPixelBg() {
     packets = Array.from({ length: small ? 5 : 11 }, () => newPacket(true));
     ghosts = Array.from({ length: small ? 2 : 4 }, () => newGhost(true));
     // UI v2: hanya hantu piksel melayang (user: "hantu pixelnya aja, bintangnya ilangin")
-    if (document.documentElement.classList.contains('v2')) { stars = []; packets = []; ghosts = Array.from({ length: small ? 3 : 6 }, () => newGhost(true)); }
+    if (document.documentElement.classList.contains('v2')) { stars = []; packets = []; ghosts = Array.from({ length: small ? 4 : 8 }, () => newGhost(true)); }
   }
   function newPacket(anywhere) {
     return { x: anywhere ? rnd() * W : -6, y: Math.floor(rnd() * H), v: .25 + rnd() * .5, len: 2 + Math.floor(rnd() * 4), stripAt: rnd() < .45 ? W * (.35 + rnd() * .45) : Infinity };
   }
   function newGhost(anywhere) {
-    return { x: rnd() * (W - 8), y: anywhere ? rnd() * H : H + 10, v: .05 + rnd() * .07, ph: rnd() * 6, a: .08 + rnd() * .07 };
+    return { x: rnd() * (W - 8), y: anywhere ? rnd() * H : H + 10, v: .05 + rnd() * .07, ph: rnd() * 6, a: .08 + rnd() * .07 + (document.documentElement.classList.contains('v2') ? .07 : 0) };
   }
   const px = (x, y, c, a) => { g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`; g.fillRect(x | 0, y | 0, 1, 1); };
 

@@ -10,30 +10,72 @@ const FINE = matchMedia('(pointer: fine)').matches;
 const hh = (hour) => String(new Date(hour * 3.6e6).getUTCHours()).padStart(2, '0') + ':00';
 
 // ---------- 1. Latar sinematik hero (paralaks halus mengikuti kursor & gulir) ----------
-function heroWorld() {
+function heroWorld(models = []) {
   const hero = $('.hero');
-  if (!hero || $('.hero-world', hero)) return;
-  if ($('.hero-world')) return;
+  if (!hero || $('.hero-world')) return;
   // Lapisan PALING BAWAH (anak body, z 0): di belakang hantu 3D (#companion, z 1) dan konten (main, z 2).
-  // Kalau ditaruh di dalam .hero (main), gambar ini menutupi hantu sehingga hantu tampak pudar/tembus.
+  // Isinya hujan kode hijau (kanvas): potongan nyata dari produk — nama model asli, bidang yang dibuang, ZDR, struk.
   const w = document.createElement('div');
   w.className = 'hero-world'; w.setAttribute('aria-hidden', 'true');
-  w.innerHTML = '<img src="/img/hero-world.jpg" alt="" decoding="async"><i class="hw-fade"></i><i class="hw-grain"></i>';
+  w.innerHTML = '<canvas class="hw-code"></canvas><i class="hw-fade"></i>';
   document.body.prepend(w);
-  const place = () => { const r = hero.getBoundingClientRect(); w.style.top = `${Math.max(0, r.top + scrollY - 60)}px`; w.style.height = `${r.height + 60}px`; };
-  place(); addEventListener('resize', place); setTimeout(place, 800);
-  if (REDUCE) return;
-  let mx = 0, my = 0, x = 0, y = 0;
-  addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
-  const img = $('img', w);
-  const tick = () => {
-    x += (mx - x) * 0.04; y += (my - y) * 0.04;
-    const s = Math.min(1, scrollY / 900);
-    img.style.transform = `translate3d(${(-x * 18).toFixed(2)}px, ${(-y * 12 + s * 60).toFixed(2)}px, 0) scale(${(1.06 + s * 0.04).toFixed(4)})`;
-    w.style.opacity = String(1 - s * 0.7);
-    requestAnimationFrame(tick);
+  const cv = $('canvas', w), g = cv.getContext('2d');
+  const place = () => {
+    const r = hero.getBoundingClientRect();
+    w.style.top = `${Math.max(0, r.top + scrollY - 60)}px`; w.style.height = `${r.height + 60}px`;
+    cv.width = Math.round(w.clientWidth); cv.height = Math.round(w.clientHeight);
+    cols = null;
   };
-  requestAnimationFrame(tick);
+  // kosakata: kode/angka yang benar-benar ada di GHOSTKEY
+  const ids = models.map((m) => m.id).filter(Boolean);
+  const WORDS = ['zdr:true', 'wallet✕', 'ip✕', 'device✕', 'user✕', 'usage.cost', 'gen-', '0x', 'receipt', 'merkle_root', 'provider.zdr', 'tokens_in', 'tokens_out', 'sha256',
+    '$0.000206', '4.2ETH', '246', '25%', 'ghost', ...ids.slice(0, 120)];
+  const HEX = '0123456789abcdef';
+  const FS = 14, LH = 18;
+  let cols = null;
+  function build() {
+    const n = Math.ceil(cv.width / FS);
+    cols = Array.from({ length: n }, (_, i) => ({
+      y: Math.random() * -cv.height, v: 0.6 + Math.random() * 1.6, s: '', k: 0,
+      a: 0.25 + Math.random() * 0.75, word: Math.random() < 0.6,
+    }));
+  }
+  function nextChar(c) {
+    if (!c.s || c.k >= c.s.length) { c.s = c.word ? WORDS[(Math.random() * WORDS.length) | 0] : Array.from({ length: 6 + ((Math.random() * 10) | 0) }, () => HEX[(Math.random() * 16) | 0]).join(''); c.k = 0; }
+    return c.s[c.k++];
+  }
+  place(); addEventListener('resize', place); setTimeout(place, 800);
+  g.font = `400 ${FS - 2}px "IBM Plex Mono", ui-monospace, monospace`;
+  let last = 0, vis = true;
+  new IntersectionObserver(([e]) => { vis = e.isIntersecting; }).observe(hero);
+  const frame = (t) => {
+    requestAnimationFrame(frame);
+    if (!vis || t - last < 33) return;   // ±30 fps, berhenti saat hero tak terlihat
+    last = t;
+    if (!cols) build();
+    // jejak memudar: lapisi hitam tipis setiap frame
+    g.globalCompositeOperation = 'destination-out';   // pudarkan jejak tanpa menimbun warna hitam (kanvas tetap tembus)
+    g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, 0, cv.width, cv.height);
+    g.globalCompositeOperation = 'source-over';
+    g.font = `400 ${FS - 2}px "IBM Plex Mono", ui-monospace, monospace`;
+    cols.forEach((c, i) => {
+      const x = i * FS;
+      const ch = nextChar(c);
+      // kepala terang (mint pucat), badan mint redup; sebagian kecil emas untuk angka biaya
+      const gold = c.s && c.s[0] === '$';
+      g.fillStyle = gold ? `rgba(255,210,122,${0.85 * c.a})` : `rgba(214,255,234,${0.95 * c.a})`;
+      g.fillText(ch, x, c.y);
+      g.fillStyle = gold ? `rgba(255,210,122,${0.35 * c.a})` : `rgba(159,240,200,${0.45 * c.a})`;
+      g.fillText(ch, x, c.y - LH);
+      c.y += LH * c.v * 0.55;
+      if (c.y > cv.height + 40) { c.y = Math.random() * -200; c.v = 0.6 + Math.random() * 1.6; c.a = 0.25 + Math.random() * 0.75; c.word = Math.random() < 0.6; c.s = ''; }
+    });
+  };
+  if (REDUCE) {   // tanpa animasi: satu bingkai diam
+    build(); for (let k = 0; k < 120; k++) cols.forEach((c, i) => { g.fillStyle = 'rgba(159,240,200,0.25)'; g.fillText(nextChar(c), i * FS, (c.y = (c.y + LH) % cv.height)); });
+    return;
+  }
+  requestAnimationFrame(frame);
 }
 
 // ---------- 2. Dinding data live ----------
@@ -166,11 +208,11 @@ function footerMark() {
 
 export async function mountWah() {
   document.documentElement.classList.add('wah');
-  heroWorld();
   footerMark();
   const [ledger, stats, models] = await Promise.all([
     api('/api/ledger?limit=48').catch(() => []), api('/api/stats').catch(() => null), api('/api/models').catch(() => []),
   ]);
+  heroWorld(models);
   liveWall(ledger, stats);
   modelRibbon(models);
   tiltCards();

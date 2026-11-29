@@ -1,7 +1,9 @@
 /* UI v2 (bawaan; ?v=1 = tampilan lama): lebih tenang & "perusahaan besar".
    Hitam pekat, garis rambut, tombol utama putih, mint hanya untuk status live; tanpa bintang/dither/glow. */
 html.v2 { --bg: #070808; --bg-2: #0d0f0e; --bg-3: #141716; --line: #ffffff14; --line-2: #ffffff24; }
-html.v2, html.v2 body { background: var(--bg); }
+/* latar hanya di html: kalau body diberi latar, kanvas hantu terbang (#pxbg, z -1) tertutup */
+html.v2 { background: var(--bg); }
+html.v2 body { background: transparent; }
 /* latar: hantu piksel melayang tetap (kanvas pxbg), bintang dihapus */
 html.v2 .sky .tw { display: none; }
 html.v2 .hero-h1 .px { font-family: var(--font-ui); font-weight: 200; color: var(--dim); text-shadow: none; letter-spacing: -.035em; }
@@ -41,12 +43,11 @@ html.v2 .pf .v.px, html.v2 .bignum { text-shadow: none; }
 /* ================= Lapisan "wah" (halaman utama) ================= */
 /* 1. latar sinematik hero */
 html.wah .hero-world { position: absolute; left: 0; right: 0; top: 0; height: 900px; z-index: 0; pointer-events: none; overflow: hidden; }
-html.wah .hero-world img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 40%; opacity: .78; will-change: transform; animation: hwIn 2.2s cubic-bezier(.2,.7,.2,1) both; }
-@keyframes hwIn { from { opacity: 0; filter: blur(6px); } to { opacity: .78; filter: none; } }
-html.wah .hw-fade { position: absolute; inset: 0; background:
-  linear-gradient(90deg, #070808 0%, #070808e6 26%, #07080899 48%, #07080833 72%, #07080800 100%),
-  linear-gradient(180deg, #07080800 55%, #070808 100%); }
-html.wah .hw-grain { position: absolute; inset: 0; background: radial-gradient(1200px 500px at 72% 30%, #9ff0c814, transparent 70%); mix-blend-mode: screen; }
+html.wah .hw-code { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .9; animation: hwIn 1.6s ease both; }
+@keyframes hwIn { from { opacity: 0; } to { opacity: .9; } }
+html.wah .hw-fade { display: none; }
+/* kiri & bawah memudar lewat mask (bukan lapisan hitam), supaya hantu terbang di belakang tetap terlihat */
+html.wah .hw-code { -webkit-mask-image: linear-gradient(90deg, transparent 0%, #0006 30%, #000 58%), linear-gradient(180deg, #000 60%, transparent 100%); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #0006 30%, #000 58%), linear-gradient(180deg, #000 60%, transparent 100%); mask-composite: intersect; }
 /* judul hero: perak lembut yang berkilau pelan */
 html.wah .hero-h1 { background: linear-gradient(100deg, #f4f7f5 0%, #f4f7f5 38%, #cfe9dc 46%, #ffffff 50%, #cfe9dc 54%, #f4f7f5 62%, #f4f7f5 100%); background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 9s ease-in-out infinite; }
 html.wah .hero-h1 .px { -webkit-text-fill-color: #8f9a94; }
@@ -102,14 +103,19 @@ html.v2 .magnet { transition: transform .25s cubic-bezier(.2,.7,.2,1), backgroun
 
 /* 5. wordmark footer */
 html.v2 .wordmark { overflow: hidden; margin-top: 28px; border-top: 1px solid var(--line); padding-top: 24px; user-select: none; }
-html.v2 .wordmark span { display: block; font: 200 clamp(80px, 19vw, 300px)/.8 var(--font-ui); letter-spacing: -.06em; text-align: center; color: transparent; -webkit-text-stroke: 1px #ffffff1f;
-  background: linear-gradient(100deg, transparent 0%, transparent 40%, #9ff0c855 50%, transparent 60%, transparent 100%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; animation: sheen 7s ease-in-out infinite; }
+/* wordmark: huruf piksel tebal (Pixelify Sans 600), isi gradasi mint, bayangan blok piksel, kilau lewat */
+html.v2 .wordmark span { display: block; font: 600 clamp(64px, 15.5vw, 250px)/.9 var(--font-pixel-2); letter-spacing: .02em; text-align: center; color: transparent;
+  background-image: linear-gradient(100deg, transparent 0%, transparent 42%, #ffffffcc 50%, transparent 58%, transparent 100%), linear-gradient(180deg, #e6fff2 0%, #9ff0c8 46%, #4f8a6e 100%);
+  background-size: 320% 100%, 100% 100%; background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 .06em 0 #1c3a2d) drop-shadow(.05em .05em 0 #0b1712);
+  animation: wmSheen 6s ease-in-out infinite; padding-bottom: .08em; }
+@keyframes wmSheen { 0%, 25% { background-position: 110% 0, 0 0; } 70%, 100% { background-position: -10% 0, 0 0; } }
 
 @media (max-width: 760px) {
   html.v2 .lw-big { text-align: left; }
   html.v2 .lw-chart { height: 200px; }
   html.v2 .mr-track { font-size: 22px; }
-  html.wah .hero-world img { object-position: 62% 30%; opacity: .5; }
+  html.wah .hw-code { opacity: .45; }
 }
 @media (prefers-reduced-motion: reduce) {
   html.v2 .rb-track, html.v2 .mr-track, html.wah .hero-h1, html.v2 .wordmark span { animation: none; }
