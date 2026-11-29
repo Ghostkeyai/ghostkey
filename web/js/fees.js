@@ -86,7 +86,8 @@ function full(d) {
   const lastTx = c.last?.claimTx;
   return `${clockHtml(d)}<div class="fz-cells">
       ${d.graduated
-        ? `<div><span class="label">Last arrival from Pons' hook</span><b class="num">${d.lastCredit ? ETH(d.lastCredit.wei) : '—'}</b><small>${d.lastCredit ? `${$usd(Number(BigInt(d.lastCredit.wei)) / 1e18 * (d.ethUsd || 0))} · at ${new Date(d.lastCredit.at).toISOString().slice(11, 16)} UTC` : 'none in the last 2 hours'}</small>
+        ? `<div><span class="label">Last arrival from Pons' hook</span><b class="num">${d.lastCredit ? ETH(d.lastCredit.wei) : '—'}</b><small>${d.lastCredit ? `${$usd(Number(BigInt(d.lastCredit.wei)) / 1e18 * (d.ethUsd || 0))} · arrived ${new Date(d.lastCredit.at).toISOString().slice(11, 16)} UTC` : 'none in the last 2 hours'}</small>
+          ${d.lastCredit && c.last?.at > d.lastCredit.at ? `<small class="fz-ok">✓ Claimed and split at ${new Date(c.last.at).toISOString().slice(11, 16)} UTC</small>` : d.lastCredit ? `<small>Waiting in escrow for the :${String(d.harvestMinute ?? 50).padStart(2, '0')} claim</small>` : ''}
           ${d.lastCredit?.tx ? `<a class="proof-link" href="${txUrl(d.lastCredit.tx)}" target="_blank" rel="noopener">Arrival tx</a>` : ''}</div>`
         : `<div><span class="label">In the Pons curve</span><b class="num">${p ? ETH(p.inCurveWei) : '—'}</b><small>${p ? $usd(Number(BigInt(p.inCurveWei)) / 1e18 * (d.ethUsd || 0)) : 'chain unavailable'}</small>
           ${d.curve ? `<a class="proof-link" href="${addrUrl(d.curve)}" target="_blank" rel="noopener">Curve contract</a>` : ''}</div>`}

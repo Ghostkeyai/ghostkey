@@ -67,3 +67,4 @@
 /* catatan sesudah graduasi: sejajar dengan isi sel, bukan menempel ke tepi */
 .fz-wait { margin: 0; padding: 14px 20px; border: 1px solid var(--line); border-top: 0; background: var(--bg-2); font-size: 13px; color: var(--dim); }
 .fz-note { padding: 0 20px; }
+.fz-cells small.fz-ok { color: var(--mint); }
