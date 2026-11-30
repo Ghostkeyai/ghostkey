@@ -75,9 +75,11 @@ const keySettle = (key, heldMicro, costMicro) => {
 export function pickPayer({ account, model, clientId, ip, freeLimit = config.freeMessages, api = false, key = null }) {
   if (account && available(account.id) > 0) {
     // Kunci yang sudah mencapai batas hariannya berhenti total (tidak diam-diam pindah ke jatah gratis)
-    if (keyCapLeftMicro(key) <= 0) return { error: 'key_cap' };
+    if (keyCapLeftMicro(key) <= 0) return { error: key?.memberId ? 'team_cap' : 'key_cap' };
     return { account: true, source: api ? 'api' : 'chat' };
   }
+  // anggota tim memakai saldo tim saja (tidak pernah jatah gratis pemilik)
+  if (key?.memberId) return { error: 'team_top_up' };
   const f = canUseFree(clientId, ip, freeLimit);
   if (f.ok) {
     if (!model.freeEligible) return { error: 'model_needs_balance' };
@@ -90,8 +92,10 @@ export function pickPayer({ account, model, clientId, ip, freeLimit = config.fre
 const ERR_TEXT = {
   sign_in: 'Your free messages are used up. Connect a wallet and add balance to keep going.',
   top_up: 'Your balance is too low for this request. Add balance or pick a cheaper model.',
+  team_top_up: 'Your team balance is empty. Ask the team owner to add balance on their account page.',
   model_needs_balance: 'Free messages work on budget models only. Pick a model marked FREE, or add balance.',
   free_paused: 'Free messages are paused for today. Add balance to continue.',
+  team_cap: 'You have used your daily team limit. It resets at 00:00 UTC, or the team owner can raise it.',
   key_cap: 'This API key has reached its daily spending limit. It resets at 00:00 UTC, or raise the limit on your account page.',
   key_expired: 'This API key has expired. Extend it or create a new one on your account page.',
   bad_model: 'Unknown model, or the model has no zero-retention provider right now.',
@@ -103,12 +107,12 @@ const ERR_TEXT = {
 };
 export const errText = (code) => ERR_TEXT[code] || code;
 // Kode galat gaya OpenAI untuk /v1
-const API_CODE = { top_up: 'insufficient_balance', key_cap: 'key_daily_limit_reached', key_expired: 'key_expired',
+const API_CODE = { top_up: 'insufficient_balance', team_top_up: 'insufficient_balance', key_cap: 'key_daily_limit_reached', team_cap: 'key_daily_limit_reached', key_expired: 'key_expired',
   web_balance: 'web_search_needs_balance', web_confidential: 'web_search_not_on_confidential' };
 export const apiCode = (code) => API_CODE[code] || code;
 
 // Sisa batas harian kunci (hanya untuk kunci yang punya batas) → ikut di struk
-const keyExtra = (key) => key?.capMicro != null ? { keyDailyLimitLeftUsd: microToUsd(keyCapLeftMicro(key)) } : {};
+const keyExtra = (key) => ({ ...(key?.capMicro != null ? { keyDailyLimitLeftUsd: microToUsd(keyCapLeftMicro(key)) } : {}), ...(key?.memberId ? { paidBy: 'team' } : {}) });
 
 // Info pencarian web di struk: mesin, tarif tetap, dan sumber yang dipakai jawaban (dari anotasi OpenRouter)
 const webExtra = (web, r) => web ? { web: { engine: WEB_SEARCH.engine, via: WEB_SEARCH.via, maxResults: WEB_SEARCH.maxResults,
@@ -174,7 +178,7 @@ export async function runChatStream(req, res, opts) {
     maxTokens = Math.min(want, config.freeMaxTokens);
   } else {
     maxTokens = fitMaxTokens(model, messages, microToUsd(spendable(account, key)), want, web);
-    if (maxTokens < MIN_TOKENS) return fail(402, keyCapLeftMicro(key) < available(account.id) ? 'key_cap' : 'top_up');
+    if (maxTokens < MIN_TOKENS) return fail(402, keyCapLeftMicro(key) < available(account.id) ? (key?.memberId ? 'team_cap' : 'key_cap') : key?.memberId ? 'team_top_up' : 'top_up');
     heldMicro = usdToMicro(estimateMaxUsd(model, messages, maxTokens, web)) + 1;
     if (!hold(account.id, heldMicro)) return fail(402, 'top_up');
     keyHold(key, heldMicro);
@@ -186,7 +190,7 @@ export async function runChatStream(req, res, opts) {
 
   sseStart(res);
   let streamedChars = 0;
-  const usageBase = { account_id: account?.id, client_id: payer.free ? clientId : null, source: payer.source, model: model.id };
+  const usageBase = { account_id: account?.id, client_id: payer.free ? clientId : null, source: payer.source, model: model.id, member_id: key?.memberId ?? null };
   try {
     const onDelta = (chunk) => {
       streamedChars += (chunk.choices?.[0]?.delta?.content || '').length;
@@ -262,7 +266,7 @@ export async function runChatJson(req, res, { account, body, clientId, ip, freeL
   if (payer.free) maxTokens = Math.min(want, config.freeMaxTokens);
   else {
     maxTokens = fitMaxTokens(model, messages, microToUsd(spendable(account, key)), want, web);
-    if (maxTokens < MIN_TOKENS) return err(402, keyCapLeftMicro(key) < available(account.id) ? 'key_cap' : 'top_up');
+    if (maxTokens < MIN_TOKENS) return err(402, keyCapLeftMicro(key) < available(account.id) ? (key?.memberId ? 'team_cap' : 'key_cap') : key?.memberId ? 'team_top_up' : 'top_up');
     heldMicro = usdToMicro(estimateMaxUsd(model, messages, maxTokens, web)) + 1;
     if (!hold(account.id, heldMicro)) return err(402, 'top_up');
     keyHold(key, heldMicro);
@@ -270,7 +274,7 @@ export async function runChatJson(req, res, { account, body, clientId, ip, freeL
   try {
     const r = await completeChat({ model, messages, maxTokens, extra: pickAllowed(body), web });
     const costMicro = Math.round(r.costUsd * 1e6);   // dibulatkan ke mikro-USD terdekat (bukan ke atas)
-    const usage = { account_id: account?.id, client_id: payer.free ? clientId : null, source: payer.source,
+    const usage = { account_id: account?.id, client_id: payer.free ? clientId : null, source: payer.source, member_id: key?.memberId ?? null,
       model: model.id, tokens_in: r.tokensIn, tokens_out: r.tokensOut, gen_id: r.genId || null };
     let balanceMicro = null;
     if (payer.free) { consumeFree(clientId, ip, costMicro); recordUsage({ ...usage, cost_micro: costMicro }); }

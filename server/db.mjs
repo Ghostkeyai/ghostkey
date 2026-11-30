@@ -104,6 +104,26 @@ for (const [col, type] of [['label', 'TEXT'], ['daily_cap_micro', 'INTEGER'], ['
   if (!db.prepare("SELECT 1 FROM pragma_table_info('api_keys') WHERE name=?").get(col)) db.exec(`ALTER TABLE api_keys ADD COLUMN ${col} ${type}`);
 }
 
+// Tim (ruang kerja bersama): satu pemilik membayar dari saldonya, tiap anggota = satu baris api_keys di akun pemilik
+// (member_account_id = akun anggota) dengan batas hariannya sendiri. Pemakaian anggota dicatat dengan usage.member_id.
+db.exec(`
+CREATE TABLE IF NOT EXISTS teams (
+  id INTEGER PRIMARY KEY, owner_account_id INTEGER UNIQUE NOT NULL REFERENCES accounts(id), name TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_invites (
+  id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES teams(id),
+  code_hash TEXT UNIQUE NOT NULL,           -- sha256 kode undangan; kode penuh hanya ada di tautan
+  label TEXT, daily_cap_micro INTEGER, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  used_at INTEGER, used_by INTEGER, cancelled_at INTEGER
+);
+`);
+if (!db.prepare("SELECT 1 FROM pragma_table_info('api_keys') WHERE name='member_account_id'").get()) {
+  db.exec('ALTER TABLE api_keys ADD COLUMN member_account_id INTEGER; CREATE INDEX IF NOT EXISTS api_keys_member ON api_keys(member_account_id);');
+}
+if (!db.prepare("SELECT 1 FROM pragma_table_info('usage') WHERE name='member_id'").get()) {
+  db.exec('ALTER TABLE usage ADD COLUMN member_id INTEGER;');
+}
+
 export const now = () => Date.now();
 export const today = () => new Date().toISOString().slice(0, 10);
 

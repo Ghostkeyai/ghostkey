@@ -50,7 +50,7 @@
     <div class="wrap side-layout">
       <nav class="side-nav" id="toc" aria-label="On this page">
         <a href="#quickstart">Quickstart</a><a href="#auth">API keys</a><a href="#endpoints">Endpoints</a><a href="#models">Models</a>
-        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#telegram">Telegram</a>
+        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#telegram">Telegram</a>
         <a href="#ghost-credit">Ghost Credit</a><a href="#terms">Terms</a><a href="#privacy">Privacy policy</a>
       </nav>
       <div class="doc">
@@ -152,6 +152,16 @@
           <p>Every request goes to OpenRouter with GHOSTKEY's own key, shared by all users. We remove your IP address, device, cookies, wallet address, account ID and the <code class="inline">user</code> field.</p>
           <p>We add <code class="inline">provider: {"zdr": true, "data_collection": "deny"}</code> to every request. Zero Data Retention means the provider keeps nothing after answering. OpenRouter publishes the <a class="link" href="https://openrouter.ai/api/v1/endpoints/zdr" target="_blank" rel="noopener">list of ZDR providers</a>.</p>
           <p>See it for yourself in the <a class="link" href="/privacy#inspector">inspector</a>, or call <code class="inline">POST /api/inspect</code> with your own request.</p>
+        </section>
+
+        <section id="teams">
+          <h2>Team workspaces</h2>
+          <p>One shared balance, one key per member. The owner tops up; members spend from it, each up to their own daily limit.</p>
+          <p><b>Start and invite.</b> On your <a class="link" href="/account#team">account page</a>, name the team, then make an invite link for each person with a name (only you see it) and a daily limit ($5 unless you change it). A link works once and expires after 7 days. The person opens it, signs in with their own wallet and presses <b>Join team</b>. One account can be in one team.</p>
+          <p><b>Members.</b> In the chat, tap the balance and pick <b>Team</b> (or <b>Mine</b> to use your own balance). For the API, press <b>Create team key</b>: it works like any key, and <code class="inline">GET /v1/key</code> shows the team name, your daily limit and what is left today. The limit covers web and API together and resets at 00:00 UTC. Team keys do not use free messages; everything is paid from the shared balance.</p>
+          <p><b>What the owner sees.</b> For each member: daily limit, spend today and over 30 days, number of requests and when they were last active. In the usage table and the CSV, each row paid by the team carries the member's name. Model, tokens, cost and time only: prompts and answers are never stored, so no one, owner included, can read them.</p>
+          <p><b>Remove and close.</b> Removing a member stops their key at once. A member can leave on their own. Closing the team removes everyone; the owner's balance does not change.</p>
+          <p><b>Errors.</b> <code class="inline">team_cap</code> (HTTP 402, API code <code class="inline">key_daily_limit_reached</code>): this member's daily limit is used. <code class="inline">team_top_up</code> (HTTP 402, API code <code class="inline">insufficient_balance</code>): the shared balance is empty.</p>
         </section>
 
         <section id="telegram">

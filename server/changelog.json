@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-11-30-team-workspaces",
+    "date": "2026-11-30",
+    "title": "Team workspaces",
+    "what": "From the roadmap, voted in by the community: one shared balance, one key per member. Name a team on your account page, send each person a one-time invite link, and set their daily limit. Members sign in with their own wallet and spend from the team balance in the chat (tap the balance, pick Team) or with their own API key. You see each member's spend, never their prompts, because prompts are never stored. Remove someone and their key stops at once.",
+    "link": "https://ghostkeyai.com/account#team",
+    "cta": "Start a team"
+  },
+  {
     "id": "2026-11-30-telegram-mode",
     "date": "2026-11-30",
     "title": "GHOSTKEY in Telegram",

@@ -17,6 +17,7 @@ import { startHarvester, harvesterReady } from './harvester.mjs';
 import { configData, statsData, proofData } from './public.mjs';
 import { codeUrl } from './config.mjs';
 import { buildInfo } from './build.mjs';
+import { teamView, teamPayer, createTeam, renameTeam, createInvite, cancelInvite, previewInvite, joinTeam, issueMemberKey, updateMember, removeMember, leaveTeam, closeTeam } from './team.mjs';
 // sidik jari kode dihitung sekali saat menyala, sebelum menerima permintaan
 const BUILD = buildInfo(ROOT, config.links.github);
 
@@ -200,6 +201,7 @@ r.get('/api/me', async (req, res) => {
     apiKeys: listApiKeys(a.id),
     apiFreeLeft: perks ? freeLeft(holderClientId(a.id, 'api'), config.holderFreePerDay) : freeLeft(apiClientId(a.id), config.freeApiCalls),
     apiRpm: perks ? config.holderApiRpm : config.apiRpm,
+    team: (() => { const t = teamView(a); return t.role === 'member' ? { role: 'member', name: t.name, spendableUsd: t.spendableUsd, dailyCapUsd: t.dailyCapUsd, spentTodayUsd: t.spentTodayUsd } : t.role === 'owner' ? { role: 'owner', name: t.name, members: t.members.length } : null; })(),
     holder: {
       ghost,
       eligible: ghost == null ? null : !isExcludedWallet(a.wallet) && ghost >= config.holderMinTokens,
@@ -232,6 +234,29 @@ r.post('/api/me/apikey/revoke', async (req, res) => {
   const { prefix } = await readJson(req);
   return revokeApiKey(a.id, prefix) ? { ok: true } : [404, { error: 'not_found' }];
 });
+// ---------- Tim: satu saldo bersama, satu kunci per anggota ----------
+const teamErr = (r) => r.error ? [r.error === 'not_found' || r.error === 'invite_invalid' ? 404 : 400, r] : r;
+const teamPost = (path, fn, limit = 60) => r.post(path, async (req, res) => {
+  const a = needAuth(req, res); if (!a) return;
+  if (!rateLimit(`team:${path}:${a.id}`, limit, 3600_000)) return [429, { error: 'slow_down' }];
+  return teamErr(await fn(a, await readJson(req).catch(() => ({}))));
+});
+r.get('/api/me/team', async (req, res) => { const a = needAuth(req, res); if (!a) return; return teamView(a); });
+teamPost('/api/me/team', (a, b) => createTeam(a, b));
+teamPost('/api/me/team/rename', (a, b) => renameTeam(a, b));
+teamPost('/api/me/team/invite', (a, b) => { const x = createInvite(a, b); return x.error ? x : { ...x, link: `${config.publicUrl || DEFAULT_HOST}/account?join=${x.code}` }; }, 40);
+teamPost('/api/me/team/invite/cancel', (a, b) => cancelInvite(a, b.id));
+teamPost('/api/me/team/member', (a, b) => updateMember(a, b));
+teamPost('/api/me/team/remove', (a, b) => removeMember(a, b.id));
+teamPost('/api/me/team/join', (a, b) => joinTeam(a, b.code), 20);
+teamPost('/api/me/team/key', (a) => issueMemberKey(a), 20);
+teamPost('/api/me/team/leave', (a) => leaveTeam(a));
+teamPost('/api/me/team/close', (a) => closeTeam(a), 10);
+r.get('/api/team/invite/:code', async (req, res, p) => {
+  if (!rateLimit(`tinv:${clientIp(req)}`, 60, 60_000)) return [429, { error: 'slow_down' }];
+  return teamErr(previewInvite(p.code));
+});
+
 // ---------- Telegram: chat lewat DM bot ----------
 // Akun membuat kunci khusus berlabel "Telegram" (bawaan batas $1/hari) + kode sekali pakai (15 mnt) yang dibuka bot
 // lewat t.me/<bot>?start=c_<kode>. Kunci tidak pernah muncul di URL; satu kunci Telegram per akun (tautan baru mencabut yang lama).
@@ -259,21 +284,27 @@ r.post('/api/telegram/claim', async (req) => {
   return { apiKey: v.key };
 });
 
-const usageRow = (u) => ({ at: u.created_at, model: u.model, tokensIn: u.tokens_in, tokensOut: u.tokens_out, costUsd: microToUsd(u.cost_micro), source: u.source, generationId: u.gen_id || null });
+const usageRow = (u, a) => ({ at: u.created_at, model: u.model, tokensIn: u.tokens_in, tokensOut: u.tokens_out, costUsd: microToUsd(u.cost_micro), source: u.source, generationId: u.gen_id || null,
+  ...(u.member_id ? { team: u.member_id === a?.id ? 'you (team balance)' : (memberLabels(a).get(u.member_id) || 'member') } : {}) });
+// Nama anggota tim (label dari pemilik) untuk baris pemakaian yang dibayar tim
+const memberLabels = (a) => new Map(a ? q.all('SELECT member_account_id m, label FROM api_keys WHERE account_id=? AND member_account_id IS NOT NULL', a.id).map((k) => [k.m, k.label || 'member']) : []);
+// Pemakaian akun: miliknya sendiri + yang ia pakai dari saldo tim (anggota)
+const USAGE_SQL = 'SELECT * FROM usage WHERE account_id=? OR member_id=? ORDER BY id DESC LIMIT ?';
 // CSV semua pemakaian akun ini (tanpa isi pesan): bisa dicocokkan baris per baris lewat /api/receipt/<generation_id>
 const csvCell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 r.get('/api/me/usage.csv', async (req, res) => {
   const a = needAuth(req, res); if (!a) return;
   const base = config.publicUrl || DEFAULT_HOST;
-  const rows = q.all('SELECT * FROM usage WHERE account_id=? ORDER BY id DESC LIMIT 20000', a.id);
-  const lines = [['time_utc', 'via', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'openrouter_generation_id', 'check_url'].join(',')];
-  for (const u of rows) lines.push([new Date(u.created_at).toISOString(), u.source, u.model, u.tokens_in, u.tokens_out, microToUsd(u.cost_micro).toFixed(6), u.gen_id || '', u.gen_id ? `${base}/api/receipt/${u.gen_id}` : ''].map(csvCell).join(','));
+  const rows = q.all(USAGE_SQL, a.id, a.id, 20000);
+  const labels = memberLabels(a);
+  const lines = [['time_utc', 'via', 'team_member', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'openrouter_generation_id', 'check_url'].join(',')];
+  for (const u of rows) lines.push([new Date(u.created_at).toISOString(), u.source, u.member_id ? (u.member_id === a.id ? 'you (team balance)' : labels.get(u.member_id) || 'member') : '', u.model, u.tokens_in, u.tokens_out, microToUsd(u.cost_micro).toFixed(6), u.gen_id || '', u.gen_id ? `${base}/api/receipt/${u.gen_id}` : ''].map(csvCell).join(','));
   res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="ghostkey-usage-${new Date().toISOString().slice(0, 10)}.csv"` });
   res.end(lines.join('\n') + '\n');
 });
 r.get('/api/me/usage', async (req, res) => {
   const a = needAuth(req, res); if (!a) return;
-  return q.all('SELECT * FROM usage WHERE account_id=? ORDER BY id DESC LIMIT 100', a.id).map(usageRow);
+  return q.all(USAGE_SQL, a.id, a.id, 100).map((u) => usageRow(u, a));
 });
 // SEMUA yang disimpan tentang akun ini. Bukti: tidak ada isi chat, IP, atau perangkat.
 r.get('/api/me/export', async (req, res, p, url) => {
@@ -285,7 +316,8 @@ r.get('/api/me/export', async (req, res, p, url) => {
     apiKeys: q.all('SELECT prefix, created_at, revoked_at, label, daily_cap_micro, expires_at FROM api_keys WHERE account_id=? ORDER BY id', a.id)
       .map((k) => ({ prefix: k.prefix, createdAt: k.created_at, revokedAt: k.revoked_at, label: k.label, dailyCapUsd: k.daily_cap_micro == null ? null : k.daily_cap_micro / 1e6, expiresAt: k.expires_at })),
     sessions: q.all('SELECT expires_at FROM sessions WHERE account_id=?', a.id).map((s) => ({ expiresAt: s.expires_at })),
-    usage: q.all('SELECT * FROM usage WHERE account_id=? ORDER BY id', a.id).map(usageRow),
+    usage: q.all('SELECT * FROM usage WHERE account_id=? OR member_id=? ORDER BY id', a.id, a.id).map((u) => usageRow(u, a)),
+    team: teamView(a),
     deposits: q.all('SELECT * FROM deposits WHERE account_id=? ORDER BY created_at', a.id).map((d) => ({
       txHash: d.tx_hash, asset: d.asset, amountRaw: d.amount_raw, paidUsd: microToUsd(d.paid_micro), creditUsd: microToUsd(d.credit_micro), at: d.created_at })),
     credits: q.all('SELECT hour, credit_micro, created_at FROM credits WHERE account_id=? ORDER BY hour', a.id)
@@ -344,6 +376,13 @@ r.post('/api/chat', async (req, res) => {
   if (!rateLimit(`chat:${ip}`, 40, 60_000)) return [429, { error: 'slow_down', message: 'Too many messages. Wait a minute.' }];
   const b = await readJson(req, 25_000_000);
   const account = accountFromSession(req);
+  // anggota tim memilih "Team": dibayar dari saldo pemilik, dibatasi batas harian anggota
+  if (b.payer === 'team' && account) {
+    const tp = teamPayer(account.id);
+    if (!tp) return [403, { error: 'not_member', message: 'You are not in a team. Switch to your own balance.' }];
+    return runChatStream(req, res, { account: tp.account, key: tp.key, modelId: b.model, messages: b.messages, clientId: '', freeLimit: 0,
+      ip, wantTokens: Number(b.maxTokens) || undefined, extra: b, web: b.web === true });
+  }
   const holder = await isHolder(account);
   await runChatStream(req, res, {
     account, modelId: b.model, messages: b.messages,
@@ -366,6 +405,11 @@ r.get('/v1/key', async (req) => {
   if (auth.error === 'key_expired') return [401, { error: { message: errText('key_expired'), code: 'key_expired' } }];
   if (!auth.account) return [401, { error: { message: 'Missing or invalid API key. Create one at /account.', code: 'invalid_api_key' } }];
   const { account, key } = auth;
+  if (key.memberId) {
+    const t = teamView({ id: key.memberId });
+    return { prefix: key.prefix, label: t.label || null, team: t.name || null, dailyCapUsd: t.dailyCapUsd ?? null, spentTodayUsd: t.spentTodayUsd ?? 0, expiresAt: null,
+      balanceUsd: t.spendableUsd ?? 0, teamBalanceUsd: t.teamBalanceUsd ?? 0, holder: false, freeLeft: 0, freePerDay: null };
+  }
   const holder = await isHolder(account);
   const kv = listApiKeys(account.id).find((k) => k.prefix === key.prefix) || {};
   return {
@@ -380,14 +424,15 @@ r.post('/v1/chat/completions', async (req, res) => {
   if (auth.error === 'key_expired') return [401, { error: { message: errText('key_expired'), code: 'key_expired' } }];
   if (!auth.account) return [401, { error: { message: 'Missing or invalid API key. Create one at /account.', code: 'invalid_api_key' } }];
   const { account, key } = auth;
-  const holder = await isHolder(account);
+  const holder = !key.memberId && await isHolder(account);
   const rpm = holder ? config.holderApiRpm : config.apiRpm;
-  if (!rateLimit(`api:${account.id}`, rpm, 60_000)) return [429, { error: { message: `Rate limit: ${rpm} requests per minute.`, code: 'rate_limited' } }];
+  if (!rateLimit(`api:${key.memberId ? "m" + key.memberId : account.id}`, rpm, 60_000)) return [429, { error: { message: `Rate limit: ${rpm} requests per minute.`, code: 'rate_limited' } }];
   const b = await readJson(req, 25_000_000);
   const ip = clientIp(req);
   // Akun tanpa saldo tetap bisa mencoba API memakai jatah gratisnya sendiri (model hemat saja); pemegang: jatah harian
-  const clientId = holder ? holderClientId(account.id, 'api') : apiClientId(account.id);
-  const freeLimit = holder ? config.holderFreePerDay : config.freeApiCalls;
+  // kunci anggota tim: tanpa jatah gratis (pemilik tidak kehilangan jatahnya), hanya saldo tim
+  const clientId = key.memberId ? '' : holder ? holderClientId(account.id, 'api') : apiClientId(account.id);
+  const freeLimit = key.memberId ? 0 : holder ? config.holderFreePerDay : config.freeApiCalls;
   if (b.stream) {
     return runChatStream(req, res, { account, modelId: b.model, messages: b.messages, clientId, ip, freeLimit,
       wantTokens: Number(b.max_tokens || b.max_completion_tokens) || undefined, openaiStream: true, extra: b, key, web: b.web_search === true });

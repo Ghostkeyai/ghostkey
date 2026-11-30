@@ -92,6 +92,7 @@ export function logout(req) {
 // Belanja harian per kunci disimpan sebagai satu angka di daily_counters (bukan per pemakaian), dihapus setelah 2 hari.
 export const MAX_KEY_CAP_USD = 10_000;
 export const MAX_KEY_DAYS = 365;
+export const sha256Hex = (t) => sha(t);
 export const keySpendKey = (keyId) => `keyspend:${keyId}`;
 const keySpentMicro = (keyId) => q.one("SELECT micro FROM daily_counters WHERE day=? AND key=?", new Date().toISOString().slice(0, 10), keySpendKey(keyId))?.micro || 0;
 
@@ -134,13 +135,13 @@ const keyView = (k) => ({
 });
 
 export function listApiKeys(accountId) {
-  return q.all('SELECT * FROM api_keys WHERE account_id=? AND revoked_at IS NULL ORDER BY id', accountId).map(keyView);
+  return q.all('SELECT * FROM api_keys WHERE account_id=? AND revoked_at IS NULL AND member_account_id IS NULL ORDER BY id', accountId).map(keyView);
 }
 
 export function createApiKey(accountId, limits = {}) {
   const lim = parseKeyLimits(limits);
   if (lim.error) return lim;
-  const n = q.one('SELECT COUNT(*) n FROM api_keys WHERE account_id=? AND revoked_at IS NULL', accountId).n;
+  const n = q.one('SELECT COUNT(*) n FROM api_keys WHERE account_id=? AND revoked_at IS NULL AND member_account_id IS NULL', accountId).n;
   if (n >= MAX_KEYS) return { error: 'too_many_keys', max: MAX_KEYS };
   const key = `gk_live_${randomBytes(24).toString('base64url')}`;
   const prefix = key.slice(0, 14);
@@ -151,7 +152,7 @@ export function createApiKey(accountId, limits = {}) {
 
 // Ubah batas kunci yang sudah ada (hanya kolom yang dikirim)
 export function updateApiKey(accountId, prefix, body = {}) {
-  const k = q.one('SELECT * FROM api_keys WHERE account_id=? AND prefix=? AND revoked_at IS NULL', accountId, String(prefix || ''));
+  const k = q.one('SELECT * FROM api_keys WHERE account_id=? AND prefix=? AND revoked_at IS NULL AND member_account_id IS NULL', accountId, String(prefix || ''));
   if (!k) return { error: 'not_found' };
   const lim = parseKeyLimits(body, { partial: true });
   if (lim.error) return lim;
@@ -163,7 +164,7 @@ export function updateApiKey(accountId, prefix, body = {}) {
 }
 
 export function revokeApiKey(accountId, prefix) {
-  const r = q.run('UPDATE api_keys SET revoked_at=? WHERE account_id=? AND prefix=? AND revoked_at IS NULL', now(), accountId, String(prefix || ''));
+  const r = q.run('UPDATE api_keys SET revoked_at=? WHERE account_id=? AND prefix=? AND revoked_at IS NULL AND member_account_id IS NULL', now(), accountId, String(prefix || ''));
   return r.changes > 0;
 }
 
@@ -176,6 +177,6 @@ export function resolveBearer(req) {
   if (k.expires_at && k.expires_at <= now()) return { error: 'key_expired', expiredAt: k.expires_at };
   const account = q.one('SELECT * FROM accounts WHERE id=?', k.account_id);
   if (!account) return { error: 'invalid_api_key' };
-  return { account, key: { id: k.id, prefix: k.prefix, capMicro: k.daily_cap_micro, spentMicro: keySpentMicro(k.id) } };
+  return { account, key: { id: k.id, prefix: k.prefix, capMicro: k.daily_cap_micro, spentMicro: keySpentMicro(k.id), memberId: k.member_account_id || null } };
 }
 export const accountFromBearer = (req) => resolveBearer(req).account || null;

@@ -27,6 +27,8 @@ async function init() {
   renderKey();
   renderCurl();
   renderTelegram();
+  import('/js/account-team.js').then((m) => m.mountTeam({ acct, doSignIn, onChange: () => { me().then((x) => { if (x) acct = x; }); } }))
+    .then(() => { if (new URLSearchParams(location.search).get('join')) document.getElementById('team')?.scrollIntoView({ block: 'start' }); }).catch(() => {});
   renderCredit();
   renderExport();
   if (acct) {
@@ -530,7 +532,7 @@ async function loadUsage() {
       <td class="r num hide-m">${int(u.tokensIn)}</td>
       <td class="r num hide-m">${int(u.tokensOut)}</td>
       <td class="r num">${usd(u.costUsd, { max: 6 })}</td>
-      <td class="hide-m"><span class="tag${u.source === 'free' ? ' gold' : ''}">${esc(SRC[u.source] || u.source || '—')}</span></td>
+      <td class="hide-m"><span class="tag${u.source === 'free' ? ' gold' : ''}">${esc(SRC[u.source] || u.source || '—')}</span>${u.team ? `<span class="sub">Team · ${esc(u.team)}</span>` : ''}</td>
       <td>${u.generationId ? `<a class="proof-link" href="/api/receipt/${encodeURIComponent(u.generationId)}" target="_blank" rel="noopener" title="${esc(u.generationId)}">Check</a>` : '<span class="dim">—</span>'}</td>
     </tr>`).join('')}</tbody></table></div>`;
 }

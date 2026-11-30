@@ -9,7 +9,7 @@ const AREAS = [
   { id: 'chat', name: 'Chat', icon: 'chat', blurb: 'The app itself: 200+ models, and the tools around a conversation.' },
   { id: 'privacy', name: 'Privacy & proof', icon: 'shield', blurb: 'What leaves your device, what we keep, and how to check both yourself.' },
   { id: 'price', name: 'Pricing', icon: 'coin', blurb: 'OpenRouter\'s price, a receipt for every answer, and free messages to start.' },
-  { id: 'dev', name: 'Developers', icon: 'key', blurb: 'The same models over an OpenAI-compatible API.' },
+  { id: 'dev', name: 'Developers', icon: 'key', blurb: 'The same models over an OpenAI-compatible API, for one person or a whole team.' },
   { id: 'tg', name: 'Telegram', icon: 'ghost', blurb: 'Chat from a DM, and a group that runs on chain events.' },
   { id: 'holders', name: '$GHOST holders', icon: 'clock', blurb: 'Trading fees turned into AI credit every hour, with every step on-chain.' },
 ];
@@ -37,6 +37,7 @@ const F = [
   { a: 'price', t: '10 free messages, no wallet', p: 'Try any budget model before you sign in. Top up with USDG or ETH on Robinhood Chain, credited 1:1 with no fee.', l: '/app', c: 'Start chatting', d: null },
   // Developer
   { a: 'dev', t: 'OpenAI-compatible API', p: 'Change one line: the base URL. Every call carries the same receipt as the chat.', l: '/docs#quickstart', c: 'Read the docs', d: null },
+  { a: 'dev', t: 'Team workspaces', p: 'One shared balance, a key and a daily limit per member. Invite by link; members sign in with their own wallet. You see spend per member, never prompts.', l: '/account#team', c: 'Start a team', d: '2026-11-30' },
   { a: 'dev', t: 'Spend caps and expiry on keys', p: 'Give a key a daily USD limit and an expiry date before you hand it to an agent or a script.', l: '/account#keys', c: 'Set a limit', d: '2026-11-26' },
   // Telegram
   { a: 'tg', t: 'Telegram mode', p: 'Chat with the same 200+ models in a DM with @ghostkeyai_bot, billed to your account. Connect in one click. Labelled convenient, not private.', l: '/account#telegram', c: 'Connect Telegram', d: '2026-11-30' },

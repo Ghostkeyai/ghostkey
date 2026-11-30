@@ -10,6 +10,19 @@ const KEY_CHATS = 'gk_chats';
 const KEY_MODEL = 'gk_model';
 
 let cfg = {}, account = null, MODELS = [], byId = new Map(), model = null;
+// Anggota tim: bayar dari saldo tim ("Team") atau saldo sendiri ("Mine"). account.balanceUsd selalu = yang bisa dipakai sekarang.
+let payTeam = false, ownBal = 0;
+const PAY_KEY = 'gk.payer';
+const isMember = () => account?.team?.role === 'member';
+function setPayer(team) {
+  if (!isMember()) { payTeam = false; return; }
+  if (!payTeam) ownBal = Number(account.balanceUsd) || 0;
+  payTeam = !!team;
+  account.balanceUsd = payTeam ? Number(account.team.spendableUsd) || 0 : ownBal;
+  try { localStorage.setItem(PAY_KEY, payTeam ? 'team' : 'mine'); } catch {}
+}
+// Saldo dari struk: tim = yang lebih kecil dari saldo tim dan sisa batas harian anggota
+const receiptBal = (r) => r.paidBy === 'team' ? Math.min(Number(r.balanceUsd), Number(r.keyDailyLimitLeftUsd ?? Infinity)) : r.balanceUsd;
 let chat = null;            // percakapan aktif
 let busy = null;            // AbortController saat menjawab
 let freeLeft = null;
@@ -153,6 +166,7 @@ function receiptHtml(r, idx) {
   const w = r.web;
   const paid = r.freeLeft != null
     ? `Free message · ${int(r.freeLeft)} left`
+    : r.paidBy === 'team' ? `Paid by ${esc(account?.team?.name || 'your team')} · ${usd(receiptBal(r))} left today`
     : r.balanceUsd != null ? `Paid from balance · ${usd(r.balanceUsd)} left` : r.paidBy === 'free' ? 'Free message' : 'Paid from balance';
   const stored = (r.stored || ['model', 'tokens', 'cost', 'time']).join(', ');
   return `<div class="rcpt">
@@ -277,6 +291,13 @@ const closePicker = () => { $('#picker').classList.remove('open'); pickFor = nul
 // ---------- Meteran: pesan gratis / saldo ----------
 function renderMeter() {
   const el = $('#meter');
+  if (isMember()) {
+    // anggota tim: sakelar Team / Mine, selalu tampil (juga saat salah satunya kosong)
+    el.innerHTML = `<span class="pay-sw" role="group" aria-label="Pay with"><button type="button" data-pay="team" aria-pressed="${payTeam}">Team</button><button type="button" data-pay="mine" aria-pressed="${!payTeam}">Mine</button></span>`
+      + `<a class="bal" href="/account#team" title="${payTeam ? esc(account.team.name) + ': what you can spend today' : 'Your own balance'}">${usd(account.balanceUsd)}</a>`;
+    el.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => { setPayer(b.dataset.pay === 'team'); renderMeter(); if (typeof renderWeb === 'function') renderWeb(); });
+    return;
+  }
   if (account && Number(account.balanceUsd) > 0) {
     el.innerHTML = `<span class="lbl">Balance</span><a class="bal" href="/account" title="Open your account">${usd(account.balanceUsd)}</a>`;
     return;
@@ -596,6 +617,8 @@ function errorBlock(code, message) {
     model_needs_balance: 'Free messages work only with low-cost models (marked Free OK). Pick one, or sign in and add balance.',
     free_paused: 'Free messages are paused for today because the daily free budget is used up. Sign in and add balance to keep chatting.',
     bad_model: 'This model is not available right now. Pick another one.',
+    team_top_up: 'Your team balance is empty. Ask the team owner to add balance, or switch to Mine.',
+    team_cap: 'You have used your daily team limit. It resets at 00:00 UTC. The owner can raise it, or switch to Mine.',
     web_balance: `Web search needs a balance. Each search costs ${usd(cfg.webSearch?.feeUsd ?? 0.007, { max: 4 })} on top of the tokens, so free messages cannot use it.`,
   }[code] || message || 'Something went wrong. Try again.';
   const actions = {
@@ -708,7 +731,7 @@ async function requestAnswer({ modelId, history, web = false, signal, ai, onDelt
   const r = await fetch('/api/chat', {
     method: 'POST', signal, credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: modelId, messages: history, clientId: CID, ...(web ? { web: true } : {}) }),
+    body: JSON.stringify({ model: modelId, messages: history, clientId: CID, ...(web ? { web: true } : {}), ...(payTeam ? { payer: 'team' } : {}) }),
   });
   if (!r.ok || !r.headers.get('content-type')?.includes('event-stream')) {
     const j = await r.json().catch(() => ({}));
@@ -784,7 +807,7 @@ async function stream(c, { web = false, fail = () => {}, emptyStop = () => {} } 
     if (receipt) {
       ai.receipt = receipt;
       if (receipt.freeLeft != null) freeLeft = receipt.freeLeft;
-      if (receipt.balanceUsd != null && account) account.balanceUsd = receipt.balanceUsd;
+      if (receipt.balanceUsd != null && account) { account.balanceUsd = receiptBal(receipt); if (payTeam) account.team.spendableUsd = account.balanceUsd; }
     }
     if (ai.content || receipt) {
       commit();
@@ -942,7 +965,7 @@ async function runCol(col, k, history, signal) {
     if (r) {
       col.receipt = r; col.ai.receipt = r;
       if (r.freeLeft != null) freeLeft = freeLeft == null ? r.freeLeft : Math.min(freeLeft, r.freeLeft);
-      if (r.balanceUsd != null && account) account.balanceUsd = r.balanceUsd;
+      if (r.balanceUsd != null && account) { account.balanceUsd = receiptBal(r); if (payTeam) account.team.spendableUsd = account.balanceUsd; }
       el.querySelector('.cmp-rc').innerHTML = receiptHtml(r, `c${k}`);
     }
     col.state = col.ai.content || r ? 'done' : 'error';
@@ -1270,6 +1293,10 @@ async function init() {
   $('#side-toggle').innerHTML = pix('menu', 14);
   $('#drawer-x').innerHTML = pix('cross', 14);
   [cfg, account] = await Promise.all([getConfig(), me()]);
+  if (isMember()) {
+    let pref = null; try { pref = localStorage.getItem(PAY_KEY); } catch {}
+    setPayer(pref ? pref === 'team' : !(Number(account.balanceUsd) > 0));
+  }
   $('#thread').innerHTML = helloHtml();
   renderConvs();
   renderMeter();
