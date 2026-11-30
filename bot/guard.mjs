@@ -85,7 +85,11 @@ const BARE_NAME = /^[^a-z0-9]*(the\s*)?ghost\s*key\s*(ai|official|app|io|hq|xyz)
 // nama yang hanya berisi jabatan, juga dieja berspasi/bersimbol (28 Nov: "D E V" menyebar gambar "All HOLDERS DM ME")
 const ROLE_ONLY = /^(the)?(dev|devs|developer|admin|administrator|support|founder|cofounder|ceo|cto|mod|moderator|team|owner|helpdesk|official)$/i;
 const roleOnly = (u) => ROLE_ONLY.test(nameOf(u).normalize('NFKC').replace(/[^a-z]/gi, ''));
-const looksImpostor = (u) => IMPOSTOR.test(nameOf(u)) || IMPOSTOR.test(u.username || '') || BARE_NAME.test(nameOf(u)) || roleOnly(u)
+// nama orang + jabatan (30 Nov: "Mesh | Moderator" mengajak holder DM ke "Whales Chat"). Fungsi ini hanya dipanggil
+// untuk bukan-admin, jadi siapa pun yang memasang jabatan di namanya sedang menyamar.
+const ROLE_IN_NAME = /\b(admin|administrator|moderator|owner|support|helpdesk|founder|co-?founder|ceo|cto|cmo)\b|(^|[|•·\-–—\/\\(\[])\s*(mod|dev|team|staff|official)\s*($|[|•·\-–—\/\\)\]])/i;
+const roleInName = (u) => ROLE_IN_NAME.test(nameOf(u).normalize('NFKC'));
+const looksImpostor = (u) => IMPOSTOR.test(nameOf(u)) || IMPOSTOR.test(u.username || '') || BARE_NAME.test(nameOf(u)) || roleOnly(u) || roleInName(u)
   || (/ghost_?key/i.test(u.username || '') && !/^ghostkeyai(_bot)?$/i.test(u.username || ''));
 // teks yang mengaku dari tim / agen GHOSTKEY
 const CLAIMS_TEAM = new RegExp(`\\b(i'?m|i am|we'?re|we are|this is|from|as)\\b.{0,25}(ghost\\s*key).{0,25}\\b(${ROLE})\\b|\\b(official|verified)\\s+(ghost\\s*key)\\s+(${ROLE})\\b`, 'i');
@@ -93,6 +97,8 @@ const CLAIMS_TEAM = new RegExp(`\\b(i'?m|i am|we'?re|we are|this is|from|as)\\b.
 const MARKETING = [
   /\b(i|we)\s*(can|will|could|offer|provide|help|do|handle)\b.{0,60}\b(market|promot|trend|listing|list your|volume|holders?|kol|shill|growth|raid|boost|exposure|visibility|community management)/i,
   /\b(dm|pm|inbox|message|text|contact)\s*(me|us)\b|\bcheck (your )?(dm|inbox|pm)\b|\bsent you a (dm|message)\b/i,
+  // ajakan pindah ke "grup paus/VIP" lewat DM (30 Nov: "Join our Whales Chat … Hit me up!")
+  /\bhit\s+(me|us)\s+up\b|\breach\s+(out\s+to\s+)?(me|us)\b|\bjoin\s+(our|the|my)\s+(\w+\s+)?(whales?|vip|private|alpha|insiders?|inner)\s+(chat|group|circle|room|channel)\b/i,
   /\b(cmc|coinmarketcap|coingecko|cg)\b.{0,20}\b(listing|list|fast.?track)\b|\bfast.?track\b/i,
   /\btrending\s*(service|package|spot|slot|offer|deal|bot)\b|\bvolume\s*bot\b|\b(kol|influencer)s?\s*(list|marketing|campaign|promo)\b|\bcall\s*channels?\b/i,
   /\b(marketing|promotion|promo|advertis\w*|pr)\s*(service|package|team|agency|expert|offer|deal|plan|campaign)s?\b|\bpaid\s*(promo|promotion|post)\b/i,
