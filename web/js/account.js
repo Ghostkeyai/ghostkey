@@ -508,7 +508,7 @@ async function revokeKey(btn) {
 }
 
 // ---------- Pemakaian ----------
-const SRC = { free: 'Free', chat: 'Chat', web: 'Chat', api: 'API' };
+const SRC = { free: 'Free', chat: 'Chat', web: 'Chat', api: 'API', image: 'Image', image_api: 'Image API' };
 async function loadUsage() {
   const body = $('#usage-body');
   body.innerHTML = '<p class="loading-line">Loading usage</p>';

@@ -50,7 +50,7 @@
     <div class="wrap side-layout">
       <nav class="side-nav" id="toc" aria-label="On this page">
         <a href="#quickstart">Quickstart</a><a href="#auth">API keys</a><a href="#endpoints">Endpoints</a><a href="#models">Models</a>
-        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#telegram">Telegram</a>
+        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#telegram">Telegram</a>
         <a href="#ghost-credit">Ghost Credit</a><a href="#terms">Terms</a><a href="#privacy">Privacy policy</a>
       </nav>
       <div class="doc">
@@ -162,6 +162,18 @@
           <p><b>What the owner sees.</b> For each member: daily limit, spend today and over 30 days, number of requests and when they were last active. In the usage table and the CSV, each row paid by the team carries the member's name. Model, tokens, cost and time only: prompts and answers are never stored, so no one, owner included, can read them.</p>
           <p><b>Remove and close.</b> Removing a member stops their key at once. A member can leave on their own. Closing the team removes everyone; the owner's balance does not change.</p>
           <p><b>Errors.</b> <code class="inline">team_cap</code> (HTTP 402, API code <code class="inline">key_daily_limit_reached</code>): this member's daily limit is used. <code class="inline">team_top_up</code> (HTTP 402, API code <code class="inline">insufficient_balance</code>): the shared balance is empty.</p>
+        </section>
+
+        <section id="images">
+          <h2>Private images</h2>
+          <p>Make images on <a class="link" href="/images">/images</a> or over the API, with image models that have a zero-retention provider only. The list is read live from OpenRouter's zero-retention endpoints; models without one never appear.</p>
+          <p><b>What happens.</b> Your prompt (and an optional reference image) goes to OpenRouter with the same forced setting as the chat: <code class="inline">provider: { zdr: true, data_collection: "deny" }</code>. The image comes straight back to your browser. Our database keeps the model, tokens, cost, time and OpenRouter's generation ID, never the prompt, the reference image or the result. On the page, images are saved in your browser (IndexedDB) unless you tick <b>Don't keep it</b>.</p>
+          <p><b>Price.</b> Images need a balance; they are not part of free messages. Before the request we hold the model's maximum (about 2,600 image tokens), then charge OpenRouter's own cost for that image and release the rest. Every image has a receipt with its generation ID that you can check against OpenRouter.</p>
+          <p><b>API.</b> <code class="inline">POST /v1/images/generations</code> with <code class="inline">model</code>, <code class="inline">prompt</code>, and <code class="inline">size</code> (for example <code class="inline">1792x1024</code>) or <code class="inline">aspect_ratio</code> (<code class="inline">1:1</code>, <code class="inline">16:9</code>, <code class="inline">9:16</code>, <code class="inline">4:3</code>, <code class="inline">3:4</code>). One image per request (<code class="inline">n</code> = 1). The answer has <code class="inline">data[0].b64_json</code> and a <code class="inline">ghostkey_receipt</code>. Add <code class="inline">image</code> as a data URL (PNG, JPEG or WebP, under 8 MB) to send a reference image. Models: <code class="inline">GET /v1/images/models</code>. Team keys and key limits work the same as for chat.</p>
+          <pre class="code"><code>curl https://ghostkeyai.com/v1/images/generations \
+  -H "Authorization: Bearer $GHOSTKEY_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"microsoft/mai-image-2.7-flash","prompt":"a lighthouse at night","size":"1792x1024"}' \
+  | jq -r '.data[0].b64_json' | base64 -d &gt; image.png</code></pre>
         </section>
 
         <section id="telegram">

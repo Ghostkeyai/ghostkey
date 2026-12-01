@@ -76,6 +76,48 @@ export function mergeCatalog(models, zdrEndpoints, attested = (id) => attestatio
   return list;
 }
 
+// ---------- Katalog model gambar (Private image generation, 2 Des) ----------
+// Hanya model berkeluaran gambar yang punya endpoint ZDR DAN bisa dipanggil lewat chat/completions.
+// Model Krea hanya melayani /api/v1/images (bukan chat) → dilewati dulu.
+const IMAGE_CHAT_BLOCK = /^krea\//;
+// Batas atas token gambar per gambar untuk menahan saldo (terukur 1 Des: Gemini 2.5 Flash Image 1290, MAI 2.7 Flash 1020).
+// Tagihan tetap usage.cost dari OpenRouter; tahanan dilepas sesudahnya.
+export const IMAGE_TOKENS_HOLD = 2600;
+const IMAGE_TOKENS_TYPICAL = 1290;
+export function mergeImageCatalog(models, zdrEndpoints) {
+  const zdrBy = new Map();
+  for (const e of zdrEndpoints || []) { if (!e?.model_id) continue; (zdrBy.get(e.model_id) || zdrBy.set(e.model_id, []).get(e.model_id)).push(e); }
+  const list = [];
+  for (const m of models || []) {
+    const outMods = m.architecture?.output_modalities || [];
+    if (!outMods.includes('image') || IMAGE_CHAT_BLOCK.test(m.id)) continue;
+    const eps = zdrBy.get(m.id);
+    if (!eps?.length) continue;
+    const imgOut = Math.max(Number(m.pricing?.image_output || 0), ...eps.map((e) => Number(e.pricing?.image_output || 0)));
+    if (!(imgOut > 0)) continue;                                   // tanpa harga token gambar = tidak bisa ditagih jujur
+    const pIn = Math.max(Number(m.pricing?.prompt || 0), ...eps.map((e) => Number(e.pricing?.prompt || 0)));
+    const pOut = Math.max(Number(m.pricing?.completion || 0), ...eps.map((e) => Number(e.pricing?.completion || 0)));
+    const [labKey] = m.id.split('/');
+    list.push({
+      id: m.id,
+      name: String(m.name || m.id).replace(/^[^:]+:\s*/, ''),
+      lab: LABS[labKey] || labKey,
+      imageOutPerM: perM(imgOut), inPerM: perM(pIn), outPerM: perM(pOut),
+      text: outMods.includes('text'),                                // Gemini bisa menulis keterangan di samping gambar
+      refs: (m.architecture?.input_modalities || []).includes('image'),  // bisa menerima gambar acuan
+      estUsd: +(IMAGE_TOKENS_TYPICAL * imgOut + 60 * pIn).toFixed(4),
+      holdUsd: +(IMAGE_TOKENS_HOLD * imgOut + 1500 * pIn + 600 * pOut + 0.002).toFixed(4),
+      zdr: true,
+      zdrProviders: [...new Set(eps.map((e) => e.provider_name).filter(Boolean))].sort(),
+      created: m.created || 0,
+    });
+  }
+  list.sort((a, b) => a.estUsd - b.estUsd);
+  return list;
+}
+export const publicImageModel = (m) => ({ id: m.id, name: m.name, lab: m.lab, imageOutPerM: m.imageOutPerM, inPerM: m.inPerM, outPerM: m.outPerM,
+  estUsd: m.estUsd, holdUsd: m.holdUsd, text: m.text, refs: m.refs, zdr: true, zdrProviders: m.zdrProviders });
+
 // Bentuk publik /api/models
 export const publicModel = (m) => ({
   id: m.id, name: m.name, lab: m.lab, context: m.context, in: m.in, out: m.out, vision: m.vision, tools: m.tools,
@@ -86,7 +128,7 @@ export const publicModel = (m) => ({
 // Model & rute yang dikirim ke OpenRouter untuk satu entri katalog (varian Confidential → id asli + provider.only)
 export const upstreamOf = (m) => ({ modelId: m.upstreamId || m.id, only: m.only || null });
 
-const setCatalog = (list, at, source) => { catalog = { at, list, byId: new Map(list.map((m) => [m.id, m])), source }; return catalog; };
+const setCatalog = (list, at, source, images = []) => { catalog = { at, list, byId: new Map(list.map((m) => [m.id, m])), images, imageById: new Map(images.map((m) => [m.id, m])), source }; return catalog; };
 
 async function fetchJson(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { accept: 'application/json' } });
@@ -96,17 +138,21 @@ async function fetchJson(url) {
 
 async function refresh() {
   try {
-    const [m, z] = await Promise.all([fetchJson(`${BASE}/models`), fetchJson(ZDR_LIST_URL), refreshAttestations().catch(() => null)]);
+    // /models bawaan hanya model berkeluaran teks; model gambar-saja (mis. Microsoft MAI) perlu ?output_modalities=image
+    const [m, z, mi] = await Promise.all([fetchJson(`${BASE}/models`), fetchJson(ZDR_LIST_URL), fetchJson(`${BASE}/models?output_modalities=image`).catch(() => ({ data: [] })),
+      refreshAttestations().catch(() => null)]);
     const list = mergeCatalog(m.data, z.data);
     if (!list.length) throw new Error('empty ZDR catalog');
-    kvSet('catalog', { at: Date.now(), list });
-    return setCatalog(list, Date.now(), 'live');
+    const seen = new Set((mi.data || []).map((x) => x.id));
+    const images = mergeImageCatalog([...(mi.data || []), ...m.data.filter((x) => !seen.has(x.id))], z.data);
+    kvSet('catalog', { at: Date.now(), list, images });
+    return setCatalog(list, Date.now(), 'live', images);
   } catch (e) {
     console.warn('[openrouter] katalog gagal diperbarui:', e.message);
     // Gagal ambil → pakai salinan terakhir di memori, lalu di DB; coba lagi ±1 menit kemudian
     if (catalog?.list.length) { catalog.at = Date.now() - CATALOG_TTL + 60_000; return catalog; }
     const saved = kvGet('catalog');
-    return setCatalog(saved?.list || [], Date.now() - CATALOG_TTL + 60_000, saved ? 'db' : 'empty');
+    return setCatalog(saved?.list || [], Date.now() - CATALOG_TTL + 60_000, saved ? 'db' : 'empty', saved?.images || []);
   }
 }
 
@@ -114,6 +160,11 @@ export async function getCatalog(force = false) {
   if (!force && catalog && Date.now() - catalog.at < CATALOG_TTL) return catalog;
   if (!refreshing) refreshing = refresh().finally(() => { refreshing = null; });
   return refreshing;
+}
+
+export async function imageModelInfo(id) {
+  const c = await getCatalog();
+  return c.imageById?.get(String(id || '')) || null;
 }
 
 export async function modelInfo(id) {

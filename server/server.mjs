@@ -8,7 +8,8 @@ import { q, schemaColumns } from './db.mjs';
 import { Router, sendJson, readJson, clientIp, rateLimit } from './http.mjs';
 import { makeNonce, verifySignIn, sessionCookie, accountFromSession, logout, normWallet,
   listApiKeys, createApiKey, revokeApiKey, updateApiKey, resolveBearer } from './auth.mjs';
-import { getCatalog, modelInfo, publicModel, upstreamOf } from './openrouter.mjs';
+import { getCatalog, modelInfo, publicModel, upstreamOf, publicImageModel } from './openrouter.mjs';
+import { runImage } from './images.mjs';
 import { freeLeft, apiClientId, holderClientId, quoteCredit, creditDeposit, pruneDaily } from './billing.mjs';
 import { runChatStream, runChatJson, cleanMessages, STORED, errText } from './chat.mjs';
 import { buildUpstream, redactForDisplay, STRIPPED, ZDR_LIST_URL, incomingNotSent, droppedFields, FORCED_PROVIDER, WEB_SEARCH } from './privacy.mjs';
@@ -392,6 +393,21 @@ r.post('/api/chat', async (req, res) => {
   });
 });
 
+// ---------- Gambar privat (hanya model ZDR; gambar langsung ke peminta, tidak disimpan) ----------
+r.get('/api/images/models', async () => (await getCatalog()).images.map(publicImageModel));
+r.post('/api/image', async (req) => {
+  const ip = clientIp(req);
+  if (!rateLimit(`img:${ip}`, 12, 60_000)) return [429, { error: 'slow_down', message: 'Too many images at once. Wait a minute.' }];
+  const b = await readJson(req, 12_000_000);
+  const account = accountFromSession(req);
+  if (b.payer === 'team' && account) {
+    const tp = teamPayer(account.id);
+    if (!tp) return [403, { error: 'not_member', message: 'You are not in a team. Switch to your own balance.' }];
+    return runImage({ account: tp.account, key: tp.key, body: b });
+  }
+  return runImage({ account, body: b });
+});
+
 // ---------- OpenAI-compatible ----------
 r.get('/v1/models', async () => ({
   object: 'list',
@@ -399,6 +415,23 @@ r.get('/v1/models', async () => ({
     pricing: { prompt_per_million: m.in, completion_per_million: m.out }, zdr: true, zdr_providers: m.zdrProviders,
     ...(m.confidential ? { confidential: { tee: m.confidential.tee, provider: m.confidential.provider, attestation: m.confidential.report, verify: m.confidential.verify } } : {}) })),
 }));
+r.get('/v1/images/models', async () => ({
+  object: 'list',
+  data: (await getCatalog()).images.map((m) => ({ id: m.id, object: 'model', created: m.created, owned_by: m.lab, output: ['image', ...(m.text ? ['text'] : [])],
+    accepts_reference_image: m.refs, pricing: { image_output_per_million_tokens: m.imageOutPerM, prompt_per_million: m.inPerM }, typical_cost_usd: m.estUsd,
+    zdr: true, zdr_providers: m.zdrProviders })),
+}));
+// /v1/images/generations: bentuk OpenAI (b64_json), n = 1, `size` atau `aspect_ratio`; `image` (data URL) = gambar acuan opsional
+r.post('/v1/images/generations', async (req) => {
+  const auth = resolveBearer(req);
+  if (auth.error === 'key_expired') return [401, { error: { message: errText('key_expired'), code: 'key_expired' } }];
+  if (!auth.account) return [401, { error: { message: 'Missing or invalid API key. Create one at /account.', code: 'invalid_api_key' } }];
+  const { account, key } = auth;
+  if (!rateLimit(`apiimg:${key.memberId ? 'm' + key.memberId : account.id}`, 30, 60_000)) return [429, { error: { message: 'Rate limit: 30 images per minute.', code: 'rate_limited' } }];
+  const b = await readJson(req, 12_000_000);
+  if (b.n != null && Number(b.n) !== 1) return [400, { error: { message: 'n must be 1. Send one request per image.', code: 'bad_n' } }];
+  return runImage({ account, key, body: b, api: true });
+});
 // Info kunci yang dipakai (untuk bot / skrip): saldo, jatah gratis, batas harian. Tanpa isi apa pun.
 r.get('/v1/key', async (req) => {
   const auth = resolveBearer(req);
@@ -534,7 +567,7 @@ function sendHtml(res, status, html) {
 
 // ---------- Berkas statis ----------
 const WEB = join(ROOT, 'web');
-const PAGES = { '/': 'index.html', '/app': 'app.html', '/account': 'account.html', '/models': 'models.html',
+const PAGES = { '/': 'index.html', '/app': 'app.html', '/images': 'images.html', '/account': 'account.html', '/models': 'models.html',
   '/token': 'token.html', '/privacy': 'privacy.html', '/docs': 'docs.html', '/roadmap': 'roadmap.html', '/graduation': 'graduation.html', '/features': 'features.html' };
 const ROOT_FILES = new Set(['/llms.txt', '/robots.txt', '/sitemap.xml', '/favicon.ico', '/favicon.svg', '/site.webmanifest']);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',

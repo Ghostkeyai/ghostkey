@@ -29,6 +29,7 @@ Chain: Robinhood Chain (chain id 4663). Explorer: https://robinhoodchain.blocksc
 ## API (OpenAI-compatible)
 - Base URL: https://ghostkeyai.com/v1
 - Auth: `Authorization: Bearer gk_live_...` (create a key at /account after signing in with a wallet)
+- `POST /v1/images/generations` (model, prompt, size or aspect_ratio, n = 1): private image generation on zero-retention image models only. Returns `data[0].b64_json` plus `ghostkey_receipt`. Image models: `GET /v1/images/models`. The image is never stored.
 - `POST /v1/chat/completions` (stream or not). Non-stream responses include a `ghostkey_receipt` field. Streams end with a chunk that carries `ghostkey_receipt`.
 - `GET /v1/models`
 - New accounts get 10 free calls on budget models.

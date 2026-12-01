@@ -58,15 +58,15 @@ export function keyCapLeftMicro(key) {
   if (!key || key.capMicro == null) return Infinity;
   return Math.max(0, key.capMicro - getDaily(keySpendKey(key.id)).micro - (keyHeld.get(key.id) || 0));
 }
-const spendable = (account, key) => Math.min(available(account.id), keyCapLeftMicro(key));
-const keyHold = (key, micro) => { if (key?.capMicro != null) keyHeld.set(key.id, (keyHeld.get(key.id) || 0) + micro); };
-const keyRelease = (key, micro) => {
+export const spendable = (account, key) => Math.min(available(account.id), keyCapLeftMicro(key));
+export const keyHold = (key, micro) => { if (key?.capMicro != null) keyHeld.set(key.id, (keyHeld.get(key.id) || 0) + micro); };
+export const keyRelease = (key, micro) => {
   if (key?.capMicro == null) return;
   const left = (keyHeld.get(key.id) || 0) - micro;
   if (left > 0) keyHeld.set(key.id, left); else keyHeld.delete(key.id);
 };
 // Belanja dicatat untuk SEMUA kunci (juga yang tanpa batas) supaya halaman akun bisa menampilkan "hari ini"
-const keySettle = (key, heldMicro, costMicro) => {
+export const keySettle = (key, heldMicro, costMicro) => {
   if (!key) return;
   keyRelease(key, heldMicro);
   bumpDaily(keySpendKey(key.id), 1, Math.max(0, costMicro | 0));
@@ -112,7 +112,7 @@ const API_CODE = { top_up: 'insufficient_balance', team_top_up: 'insufficient_ba
 export const apiCode = (code) => API_CODE[code] || code;
 
 // Sisa batas harian kunci (hanya untuk kunci yang punya batas) → ikut di struk
-const keyExtra = (key) => ({ ...(key?.capMicro != null ? { keyDailyLimitLeftUsd: microToUsd(keyCapLeftMicro(key)) } : {}), ...(key?.memberId ? { paidBy: 'team' } : {}) });
+export const keyExtra = (key) => ({ ...(key?.capMicro != null ? { keyDailyLimitLeftUsd: microToUsd(keyCapLeftMicro(key)) } : {}), ...(key?.memberId ? { paidBy: 'team' } : {}) });
 
 // Info pencarian web di struk: mesin, tarif tetap, dan sumber yang dipakai jawaban (dari anotasi OpenRouter)
 const webExtra = (web, r) => web ? { web: { engine: WEB_SEARCH.engine, via: WEB_SEARCH.via, maxResults: WEB_SEARCH.maxResults,

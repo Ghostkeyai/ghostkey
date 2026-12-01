@@ -215,7 +215,7 @@ function ensureFavicon() {
 
 // ---------- Navigasi & footer ----------
 const NAV = [
-  ['/app', 'Chat'], ['/features', 'Features'], ['/models', 'Models'], ['/privacy', 'Privacy'], ['/token', '$GHOST'], ['/proof', 'Proof'], ['/roadmap', 'Roadmap'], ['/docs', 'Docs'],
+  ['/app', 'Chat'], ['/images', 'Images'], ['/features', 'Features'], ['/models', 'Models'], ['/privacy', 'Privacy'], ['/token', '$GHOST'], ['/proof', 'Proof'], ['/roadmap', 'Roadmap'], ['/docs', 'Docs'],
 ];
 
 export async function chrome() {
@@ -268,7 +268,7 @@ export async function chrome() {
           <p class="foot-about">200+ AI models. None of you. One balance at OpenRouter's price, with your wallet, IP and device removed before any model sees your question. Robinhood Chain.</p>
           ${cfg.ghostToken ? `<p class="foot-ca mono">$GHOST <a class="link" href="${tokenUrl(cfg.ghostToken)}" target="_blank" rel="noopener">${cfg.ghostToken}</a></p>` : `<p class="foot-ca mono dim">$GHOST contract: not launched yet</p>`}
         </div>
-        <div><h4>Product</h4><a href="/app">Chat</a><a href="/models">Models &amp; prices</a><a href="/privacy">Privacy inspector</a><a href="/account">Balance &amp; API key</a></div>
+        <div><h4>Product</h4><a href="/app">Chat</a><a href="/images">Private images</a><a href="/models">Models &amp; prices</a><a href="/privacy">Privacy inspector</a><a href="/account">Balance &amp; API key</a></div>
         <div><h4>Verify</h4><a href="/proof">Proof</a><a href="/token">Ghost Credit ledger</a><a href="/report">Fee report</a><a href="/roadmap">Roadmap</a><a href="/api/stats" target="_blank" rel="noopener">/api/stats</a><a href="/v1/models" target="_blank" rel="noopener">/v1/models</a></div>
         <div><h4>Community</h4>${ext(L.x, 'X')}${ext(L.telegram, 'Telegram')}${ext(L.github, 'GitHub')}${ext(L.pons, '$GHOST on Pons')}<a href="/docs">Docs</a><a href="/llms.txt">llms.txt</a></div>
       </div>

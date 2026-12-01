@@ -88,6 +88,23 @@ export function buildUpstream({ modelId, messages, maxTokens, stream = false, ex
   };
 }
 
+// Gambar (Private image generation): satu permintaan chat/completions dengan `modalities`. Klien hanya memberi
+// model, prompt, rasio, dan (opsional) satu gambar acuan; semuanya dibentuk di sini dengan ZDR dipaksa seperti chat.
+export const IMAGE_ASPECTS = Object.freeze(['1:1', '16:9', '9:16', '4:3', '3:4']);
+export function buildImageUpstream({ modelId, prompt, aspect = '1:1', textOut = false, ref = null }) {
+  const content = ref ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: ref } }] : prompt;
+  const body = {
+    model: modelId,
+    messages: [{ role: 'user', content }],
+    modalities: textOut ? ['image', 'text'] : ['image'],
+    image_config: { aspect_ratio: IMAGE_ASPECTS.includes(aspect) ? aspect : '1:1' },
+    stream: false,
+    usage: { include: true },
+    provider: { ...FORCED_PROVIDER },
+  };
+  return { url: UPSTREAM_URL, headers: buildUpstream({ modelId, messages: [], maxTokens: 1 }).headers, body };
+}
+
 // Potong string sangat panjang (mis. gambar data:… base64) supaya struk tetap ringan dibaca.
 function shorten(v) {
   if (typeof v === 'string') {
