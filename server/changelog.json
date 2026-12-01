@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-01-new-look-tour",
+    "date": "2026-12-01",
+    "title": "A calmer look, and a 1-minute tour",
+    "what": "The site got quieter: clean type, a studio-lit home page, and the chat box front and center so you can ask something right away. New visitors in the chat and on Private images now get a short guided tour that points at each part of the screen: picking a model, what we remove before your question leaves, free messages, Compare, receipts, and where your chats and images are kept. Skip it in one tap, or replay it anytime from \"Tour\".",
+    "link": "https://ghostkeyai.com/app",
+    "cta": "Take the tour"
+  },
+  {
     "id": "2026-12-02-private-images",
     "date": "2026-12-01",
     "title": "Private image generation",

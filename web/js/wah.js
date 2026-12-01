@@ -251,6 +251,28 @@ function magnet() {
   });
 }
 
+// ---------- 5b. Senter di wordmark footer (2 Des) ----------
+// Tulisan nyaris tak terlihat; cahaya lembut mengikuti kursor dan "menyingkap" hurufnya (seperti senter mencari hantu).
+// Tanpa kursor (HP / kursor di luar): cahaya melintas pelan sendiri. Hanya jalan saat terlihat; reduced-motion = diam di tengah.
+function torch(w) {
+  const sp = $('span', w); if (!sp) return;
+  const set = (x, y) => { sp.style.setProperty('--mx', `${x.toFixed(1)}px`); sp.style.setProperty('--my', `${y.toFixed(1)}px`); };
+  const box = () => sp.getBoundingClientRect();
+  if (REDUCE) { const r = box(); set(r.width / 2, r.height / 2); return; }
+  let hover = false, seen = false, raf = 0, t0 = performance.now(), cx = 0, cy = 0, tx = 0, ty = 0;
+  w.addEventListener('pointermove', (e) => { const r = box(); hover = true; tx = e.clientX - r.left; ty = e.clientY - r.top; });
+  w.addEventListener('pointerleave', () => { hover = false; });
+  const tick = (now) => {
+    raf = 0; if (!seen) return;
+    const r = box();
+    if (!hover) { const k = ((now - t0) / 9000) % 1, s = 0.5 - 0.5 * Math.cos(k * Math.PI * 2); tx = r.width * (0.08 + 0.84 * s); ty = r.height * (0.45 + 0.12 * Math.sin(k * Math.PI * 4)); }
+    cx += (tx - cx) * 0.08; cy += (ty - cy) * 0.08;            // mengejar dengan halus (tanpa patah-patah)
+    set(cx, cy);
+    raf = requestAnimationFrame(tick);
+  };
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen && !raf) raf = requestAnimationFrame(tick); }).observe(w);
+}
+
 // ---------- 5. Wordmark raksasa di footer ----------
 function footerMark() {
   const f = $('#foot');
@@ -261,6 +283,7 @@ function footerMark() {
     w.className = 'wordmark'; w.setAttribute('aria-hidden', 'true');
     w.innerHTML = '<span>GHOSTKEY</span>';
     f.append(w);
+    torch(w);
   };
   if (f.children.length) add(); else new MutationObserver((_, o) => { if (f.children.length) { o.disconnect(); add(); } }).observe(f, { childList: true });
 }
@@ -271,9 +294,8 @@ export async function mountWah() {
   const [ledger, stats, models] = await Promise.all([
     api('/api/ledger?limit=48').catch(() => []), api('/api/stats').catch(() => null), api('/api/models').catch(() => []),
   ]);
-  heroWorld(models);
+  // 2 Des: talang kode di kiri-kanan hero (heroWorld), kartu miring (tiltCards) dan tombol magnet dimatikan — terlalu ramai
+  void heroWorld; void tiltCards; void magnet;
   liveWall(ledger, stats);
   modelRibbon(models);
-  tiltCards();
-  magnet();
 }

@@ -214,7 +214,9 @@ function pixelPass(rt, exposure) {
 }
 
 // ---------- pasang ke elemen ----------
-export function mountGhost(host, { pixel = 4 } = {}) {
+// smooth: render halus resolusi penuh (tanpa piksel/dither, tanpa kilau) — arah visual korporat 2 Des
+export function mountGhost(host, { pixel = 4, smooth = false } = {}) {
+  if (smooth) pixel = 1;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvas = document.createElement('canvas');
   canvas.className = 'ghost-canvas';
@@ -244,11 +246,12 @@ export function mountGhost(host, { pixel = 4 } = {}) {
   const ghost = makeGhost(); world.add(ghost.root);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex('rgba(159,240,200,0.42)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   glow.position.set(0, -2.05, -0.2); world.add(glow);
-  const sp = sparkles(); world.add(sp.pts);
+  const sp = sparkles(); if (!smooth) world.add(sp.pts);
 
   // render target resolusi rendah + MSAA (tepi siluet lebih halus)
   const rt = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType, samples: 4 });
   const postMat = pixelPass(rt, 1.05);
+  if (smooth) { postMat.uniforms.uLevels.value = 255; rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter; }
   const postScene = new THREE.Scene();
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -259,7 +262,7 @@ export function mountGhost(host, { pixel = 4 } = {}) {
     const r = host.getBoundingClientRect();
     W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
     renderer.setSize(W, H, false);
-    const dpr = renderer.getPixelRatio(), cell = Math.max(1, pixel * dpr);
+    const dpr = renderer.getPixelRatio(), cell = smooth ? 1 : Math.max(1, pixel * dpr);
     const lw = Math.ceil((W * dpr) / cell), lh = Math.ceil((H * dpr) / cell);
     rt.setSize(lw, lh);
     postMat.uniforms.uLow.value.set(lw, lh);

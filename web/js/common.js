@@ -222,7 +222,7 @@ export async function chrome() {
   ensureFavicon();
   const here = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
   // latar piksel hidup (bukan di halaman chat supaya fokus)
-  if (!here.startsWith('/app')) import('./pxbg.js').then((m) => m.mountPixelBg()).catch(() => {});
+  // 2 Des: latar piksel hidup (pxbg.js) dimatikan di semua halaman — arah visual korporat yang tenang
   const head = document.getElementById('nav');
   if (head) {
     head.classList.add('nav');

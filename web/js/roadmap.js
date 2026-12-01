@@ -39,7 +39,7 @@ function counts() {
 
 async function main() {
   chrome();
-  $('.rm-ghost').innerHTML = pix('ghost', 36);
+  $('.rm-ghost').innerHTML = '<img class="g3d" src="/img/ghost-3d-256.webp" alt="" width="44" height="44">';
   counts();
   // centang untuk item yang memang sudah selesai di HTML
   for (const el of document.querySelectorAll('.item.done')) done(el);

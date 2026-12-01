@@ -31,7 +31,7 @@ export function mountCompanion() {
   let cur = pickInitial();
   sizeTo(cur);
   let g;
-  try { g = mountGhost(box, { pixel }); }
+  try { g = mountGhost(box, { pixel, smooth: true }); }
   catch (e) { box.remove(); fx.remove(); throw e; }
   for (const s of slots) s.classList.add('gslot-live');
   g.look(Number(cur.dataset.look || 0));

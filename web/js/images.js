@@ -202,5 +202,10 @@ async function generate(e) {
   $('#im-model').innerHTML = MODELS.map((x) => `<option value="${esc(x.id)}"${x.id === saved ? ' selected' : ''}>${esc(x.name)} · ≈ ${usd(x.estUsd, { max: 3 })}</option>`).join('');
   $('#im-model').onchange = renderModel;
   renderModel();
-  renderGallery();
+  await renderGallery();
+  // tur pemandu (sekali untuk pengunjung baru; tombol "Tour" untuk memutar ulang)
+  const tour = (start) => import('/js/tour.js').then((t) => start ? t.startTour({ steps: t.STEPS_IMAGES, key: 'gk.tour.images' })
+    : t.maybeStartTour({ steps: t.STEPS_IMAGES, key: 'gk.tour.images', hasChats: (memOnly.length + document.querySelectorAll('.im-card[data-id]').length) > 0 })).catch(() => {});
+  $('#im-tour').onclick = () => tour(true);
+  tour(false);
 })();

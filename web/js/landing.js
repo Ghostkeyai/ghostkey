@@ -124,11 +124,7 @@ function mountHero() {
   import('./companion.js')
     .then((m) => m.mountCompanion())
     .catch((e) => console.warn('[ghost] 3D off, static image shown:', e?.message || e));
-  // filter hidup di belakang hantu: nama model tujuan diambil dari daftar model asli
-  modelsP.then((list) => {
-    const ids = (list || []).filter((m) => POPULAR.some((re) => re.test(m.id))).map((m) => m.id);
-    return import('./hero-flow.js').then((f) => f.mountFlow(stage, ids.length ? ids : (list || []).slice(0, 12).map((m) => m.id)));
-  }).catch(() => {});
+  // 2 Des: label kode melayang di belakang hantu (hero-flow.js) dimatikan — hero dibuat tenang
 }
 
 // judul hero masuk per kata / per huruf (tanpa clip-path; tetap terbaca bila JS lambat)
@@ -428,24 +424,30 @@ async function setupKeytag() {
   const groups = [0, 1, 2, 3, 4].map((g) => h.slice(g * 8, g * 8 + 8));
   const hexHtml = groups.map((g, i) => i === 0 ? `<span><span class="m">${esc(g.slice(0, 4))}</span>${esc(g.slice(4))}</span>`
     : i === 4 ? `<span>${esc(g.slice(0, 4))}<span class="m">${esc(g.slice(4))}</span></span>` : `<span>${esc(g)}</span>`).join('');
-  $('#kt-main').innerHTML = `<button class="kt-addr" type="button" aria-label="Copy the $GHOST contract address ${esc(ca)}"><span class="hex"><span class="p">0x</span>${hexHtml}</span><span class="cp">Copy</span></button>`;
+  // ikon salin & centang (SVG garis tipis) — 2 Des: kartu token dirapikan
+  const IC_COPY = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+  const IC_OK = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  $('#kt-main').innerHTML = `<button class="kt-addr" type="button" aria-label="Copy the $GHOST contract address ${esc(ca)}"><span class="hex"><span class="p">0x</span>${hexHtml}</span><span class="cp">${V2 ? IC_COPY + '<em>Copy</em>' : 'Copy'}</span></button>`;
   const btn = $('#kt-main .kt-addr');
   btn.onclick = () => {
     copy(ca, 'Contract address copied');
-    btn.classList.add('done'); btn.querySelector('.cp').textContent = 'Copied';
-    clearTimeout(btn._t); btn._t = setTimeout(() => { btn.classList.remove('done'); btn.querySelector('.cp').textContent = 'Copy'; }, 1800);
+    btn.classList.add('done'); btn.querySelector('.cp').innerHTML = V2 ? IC_OK + '<em>Copied</em>' : 'Copied';
+    clearTimeout(btn._t); btn._t = setTimeout(() => { btn.classList.remove('done'); btn.querySelector('.cp').innerHTML = V2 ? IC_COPY + '<em>Copy</em>' : 'Copy'; }, 1800);
   };
-  $('#kt-line').innerHTML = V2 ? `Match the start <b>${esc(head)}</b> and end <b>${esc(tail)}</b> with our pinned post before you buy.`
+  $('#kt-line').innerHTML = V2 ? `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.5l5 2v4c0 3.2-2.2 5.6-5 7-2.8-1.4-5-3.8-5-7v-4z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>Match <b>${esc(head)}</b>…<b>${esc(tail)}</b> with our pinned post before you buy.`
     : `Before you buy, match the start <b>${esc(head)}</b> and the end <b>${esc(tail)}</b> with our pinned post on X.`;
   if (V2) {
     // v2: tombol beli emas selebar kartu + baris tautan tersegmen (tidak patah baris) + pita angka live
-    $('#kt-actions').innerHTML = `<a class="kt-buy" href="https://www.ponsfamily.com/launchpad/${lc}" target="_blank" rel="noopener"><span>Buy $GHOST on Pons</span><span class="ar">→</span></a>
+    // 2 Des: kepala kartu = maskot kecil + "Token · Robinhood Chain"; tombol beli = pil kecil; tautan sekunder satu baris
+    const ico = $('#keytag .kt-ico'); if (ico) ico.innerHTML = '<img src="/img/ghost-3d-256.webp" alt="" width="28" height="28">';
+    const ch = $('#keytag .kt-chain'); if (ch) ch.textContent = 'Token · Robinhood Chain';
+    $('#kt-chip').innerHTML = '<i></i>Live on Uniswap V4';
+    $('#kt-actions').innerHTML = `<a class="kt-buy" href="https://www.ponsfamily.com/launchpad/${lc}" target="_blank" rel="noopener"><span>Buy on Pons</span><span class="ar">→</span></a>
       <nav class="kt-seg" aria-label="$GHOST links">
         <a href="https://dexscreener.com/robinhood/${lc}" target="_blank" rel="noopener">Chart<span>↗</span></a>
         <a href="${EXPLORER}/token/${ca}" target="_blank" rel="noopener">Blockscout<span>↗</span></a>
         <a href="/graduation">Diplomas<span>→</span></a>
       </nav>`;
-    ktStats();
     return;
   }
   $('#kt-actions').innerHTML = `<a class="kt-buy" href="https://www.ponsfamily.com/launchpad/${lc}" target="_blank" rel="noopener">Buy on Pons<span class="ar">→</span></a>`

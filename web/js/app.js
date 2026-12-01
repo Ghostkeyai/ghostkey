@@ -387,17 +387,18 @@ function helloHtml() {
   if (compareOn) return cmpHelloHtml();
   const total = cfg.freeMessages ?? 10;
   if (persona) return `<div class="hello">
-    ${pix('ghost', 72, 'pix big')}
+    <img class="g3d big" src="/img/ghost-3d-256.webp" alt="" width="84" height="84">
     <h1><span class="px">${esc(persona.name)}</span></h1>
     <p>Your persona, on ${esc(byId.get(persona.model)?.name || model?.name || 'the model above')}. Its instructions go out as the first message of every request. Open "What we sent" under any answer to see them.</p>
     <div class="p-preview">${esc(persona.instructions.slice(0, 420))}${persona.instructions.length > 420 ? '…' : ''}</div>
     <div class="sugs"><button type="button" data-pedit="${esc(persona.id)}">Edit persona</button><button type="button" data-pclear>Chat without a persona</button></div>
   </div>`;
   return `<div class="hello">
-    ${pix('ghost', 72, 'pix big')}
+    <img class="g3d big" src="/img/ghost-3d-256.webp" alt="" width="84" height="84">
     <h1>200+ AI models. <span class="px">None of you.</span></h1>
     <p>${account && Number(account.balanceUsd) > 0 ? 'Every answer shows its exact cost and the request we sent.' : `${total} free messages. No wallet needed. Every answer shows its exact cost and the request we sent.`}</p>
     <div class="sugs">${SUGGEST.map((s) => `<button type="button" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+    <button type="button" class="tour-cta" data-tour>New here? Take the 1-minute tour <span aria-hidden="true">→</span></button>
     <div class="facts">
       <div><b>Removed</b>Your wallet, IP and device never reach the model. <a href="/privacy#inspector">Check it ↗</a></div>
       <div><b>Zero retention</b>Only providers that keep nothing after answering. <a href="${ZDR_LIST}" target="_blank" rel="noopener">Public list ↗</a></div>
@@ -861,7 +862,7 @@ function defaultCmp() {
 
 function cmpHelloHtml() {
   return `<div class="hello">
-    ${pix('ghost', 72, 'pix big')}
+    <img class="g3d big" src="/img/ghost-3d-256.webp" alt="" width="84" height="84">
     <h1>One question. <span class="px">Side by side.</span></h1>
     <p>Ask ${cmpModels.length || 'two or three'} models the same thing. Each answer streams in its own column with its own receipt: tokens × rate, billed cost, and what we sent.</p>
   </div>`;
@@ -1341,9 +1342,11 @@ async function init() {
     const c = store.all().find((x) => x.id === b.dataset.id);
     if (c) loadChat(c);
   });
+  $('#tour-btn')?.addEventListener('click', () => openTour());
   $('#thread').addEventListener('click', (e) => {
     const s = e.target.closest('[data-sug]');
     if (s) { send(s.dataset.sug); return; }
+    if (e.target.closest('[data-tour]')) { openTour(); return; }
     const pe = e.target.closest('[data-pedit]'); if (pe) { openEditor(pe.dataset.pedit); return; }
     if (e.target.closest('[data-pclear]')) { clearPersona(); return; }
     const ck = e.target.closest('[data-check]');
@@ -1510,7 +1513,10 @@ async function loadModels(req) {
   renderConvs();
   if (draft) peModel();                     // editor persona sudah terbuka sebelum model termuat
   if (persona?.model && byId.get(persona.model) && !chat) setModel(byId.get(persona.model));
+  // tur singkat untuk pengunjung baru (bisa dilewati; tidak muncul lagi sesudah selesai atau di-skip)
+  import('/js/tour.js').then((t) => t.maybeStartTour({ hasChats: store.all().length > 0 })).catch(() => {});
 }
+const openTour = () => import('/js/tour.js').then((t) => t.startTour()).catch(() => {});
 
 chrome();
 init();
