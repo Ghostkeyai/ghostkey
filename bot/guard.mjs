@@ -117,14 +117,20 @@ const isMarketing = (t) => MARKETING.some((r) => r.test(t));
 // nama akun penjual jasa (mis. "MORGAN DEX PRO", "Trend Booster"): kalau pesannya juga menyinggung vote/boost/bayar → langsung blokir
 const SELLER_NAME = /\b(\d+\s*x\s*gems?|gems?\s*(owner|calls?|hub)|calls?\s*(owner|hub)|\|\s*owner|owner\s*\||kols?\s*(owner|manager|agency|service\w*|network|hub)|trend\w*\s*(owner|manager|agent|desk)|dex\s*(pro|boost\w*|rocket|vote\w*|trend\w*|service\w*)|trend(ing)?\s*(boost\w*|service\w*|bot|pro)|boost(er|ing)?\s*(service\w*|pro)?|marketing|promoter|promotions?|listing\s*(agent|service)|volume\s*(bot|service)|kol\s*(agency|service))\b/i;
 const SELLER_TALK = /\b(vote|votes|boost|rocket|flames?|trend\w*|pay|paid|price|package|deliver\w*|service|promo\w*|listing|volume)\b/i;
-const strikes = new Map(); // userId → { n, at } (memori saja)
-function strike(uid) {
-  const s = strikes.get(uid);
-  const n = s && Date.now() - s.at < 24 * 3600_000 ? s.n + 1 : 1;
-  strikes.set(uid, { n, at: Date.now() });
-  if (strikes.size > 20_000) strikes.clear();
+// Hitungan pelanggaran per orang dalam 24 jam, disimpan di state.json (dulu di memori: hilang tiap restart,
+// sehingga pelaku berulang selalu dapat "peringatan 1" lagi). kind: 'rule' = pola pasti, 'ai' = hanya label AI.
+function strike(uid, kind = 'rule') {
+  STATE.strikes ||= {};
+  const now = Date.now(), k = `${kind}:${uid}`, s = STATE.strikes[k];
+  const n = s && now - s.at < 24 * 3600_000 ? s.n + 1 : 1;
+  STATE.strikes[k] = { n, at: now };
+  for (const [kk, v] of Object.entries(STATE.strikes)) if (now - v.at > 24 * 3600_000) delete STATE.strikes[kk];
+  saveState();
   return n;
 }
+// Hapusan oleh AI saja: blokir pada yang ke-3 dalam 24 jam (AI salah 3× ke orang yang sama hampir mustahil;
+// 30 Nov: Larrymega 4× dan Miss Hazal 3× kembali lagi karena AI tidak pernah memblokir)
+const AI_BAN_AT = 3;
 // GUARD_CAPTCHA=0 mematikan tombol verifikasi anggota baru (bawaan: hidup, menyaring bot)
 const CAPTCHA = process.env.GUARD_CAPTCHA !== '0';
 const MUTE = { can_send_messages: false, can_send_audios: false, can_send_documents: false, can_send_photos: false, can_send_videos: false, can_send_video_notes: false, can_send_voice_notes: false, can_send_polls: false, can_send_other_messages: false, can_add_web_page_previews: false };
@@ -557,7 +563,7 @@ async function aiFlag(msg, text) {
   // 26 Nov: AI salah menilai saran marketing dari member asli (AZ) sebagai promo lalu memblokirnya.
   // Sejak itu: (a) balasan ke admin/bot = obrolan dengan tim, tidak dinilai AI;
   // (b) member yang sudah ≥3 pesan bersih tidak dinilai AI (pola regex tetap jalan);
-  // (c) AI hanya menghapus + memberi tahu pemilik, TIDAK PERNAH memblokir. Blokir hanya dari pola pasti.
+  // (c) AI menghapus + memberi tahu pemilik; blokir hanya pada hapusan AI ke-3 dalam 24 jam (AI_BAN_AT) atau dari pola pasti.
   const rt = msg.reply_to_message?.from;
   if (rt && (rt.id === me?.id || await isAdmin(chatId, rt.id).catch(() => false))) return false;
   if ((STATE.clean?.[from.id] || 0) >= 3) return false;
@@ -566,6 +572,12 @@ async function aiFlag(msg, text) {
   const label = await aiJudge(text);
   if (label !== 'promo' && label !== 'scam') return false;
   await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+  if (strike(from.id, 'ai') >= AI_BAN_AT) {
+    await tg('banChatMember', { chat_id: chatId, user_id: from.id, revoke_messages: true });
+    console.log(`[guard] AI ${label} ke-${AI_BAN_AT} → diblokir`, from.id, nameOf(from));
+    ownerNote(`🛡️ diblokir (dihapus AI ${AI_BAN_AT}× dalam 24 jam): ${nameOf(from)} — "${text.slice(0, 160)}"`);
+    return sayTemp(chatId, `${esc(nameOf(from))} was removed for repeated promo.`, 20_000).then(() => true);
+  }
   console.log(`[guard] AI ${label} dihapus (tanpa blokir)`, from.id, nameOf(from));
   ownerNote(`🛡️ AI menghapus ${label} (tanpa blokir): ${nameOf(from)} — "${text.slice(0, 160)}"\nKalau salah, pulihkan dengan membalas member itu di grup.`);
   await sayTemp(chatId, label === 'scam' ? `Removed a message that looked like a scam. Admins never DM first, and the only $GHOST address is behind /ca.` : `${esc(nameOf(from))}, outside promo and "DM me" offers aren't allowed here.`, 20_000);
@@ -647,6 +659,11 @@ async function mediaFlag(msg) {
     await tg('banChatMember', { chat_id: chatId, user_id: from.id, revoke_messages: true });
     ownerNote(`🛡️ gambar ajakan DM/promo → diblokir: ${nameOf(from)} — teks gambar: "${v.text.slice(0, 140)}"`);
     return sayTemp(chatId, `Removed an image asking holders to DM someone. Admins never DM first, and the only $GHOST address is behind /ca.`, 30_000).then(() => true);
+  }
+  if (strike(from.id, 'ai') >= AI_BAN_AT) {
+    await tg('banChatMember', { chat_id: chatId, user_id: from.id, revoke_messages: true });
+    ownerNote(`🛡️ diblokir (dihapus AI ${AI_BAN_AT}× dalam 24 jam, terakhir gambar): ${nameOf(from)}`);
+    return sayTemp(chatId, `${esc(nameOf(from))} was removed for repeated promo.`, 20_000).then(() => true);
   }
   ownerNote(`🛡️ AI menghapus gambar ${v.label} (tanpa blokir): ${nameOf(from)} — teks gambar: "${v.text.slice(0, 140)}"\nKalau salah, minta member itu kirim ulang.`);
   await sayTemp(chatId, v.label === 'scam' ? `Removed an image that looked like a scam. Admins never DM first.` : `${esc(nameOf(from))}, outside promo isn't allowed here.`, 20_000);
