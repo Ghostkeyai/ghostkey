@@ -3,7 +3,7 @@
     "id": "2026-12-02-private-images",
     "date": "2026-12-02",
     "title": "Private image generation",
-    "what": "Next on the roadmap: make images at ghostkeyai.com/images with zero-retention image models only (Google Gemini Image and Microsoft MAI Image, read live from OpenRouter's zero-retention list). The image comes straight back to your browser and is saved there, or not at all with \"Don't keep it\". Our database keeps the model, cost and time, never your prompt or the image. From about $0.013 an image at OpenRouter's price, each with a receipt you can check. Also on the API: POST /v1/images/generations.",
+    "what": "From the roadmap: make images at ghostkeyai.com/images with zero-retention image models only (Google Gemini Image and Microsoft MAI Image, read live from OpenRouter's zero-retention list). The image comes straight back to your browser and is saved there, or not at all with \"Don't keep it\". Our database keeps the model, cost and time, never your prompt or the image. From about $0.013 an image at OpenRouter's price, each with a receipt you can check. Also on the API: POST /v1/images/generations.",
     "link": "https://ghostkeyai.com/images",
     "cta": "Make an image"
   },
