@@ -21,13 +21,23 @@ const SCAM = /airdrop|claim|connect.?wallet|wallet.?connect|presale|pre-sale|giv
 const TG_INVITE = /(t\.me|telegram\.me)\/(\+|joinchat|(?!ghostkeyai\b)[a-z0-9_]{4,})/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Hapus/blokir diulang saat koneksi putus (1 Des: "deleteMessage fetch failed" → promo Miss Hazal tetap tampil)
+const RETRY = new Set(['deleteMessage', 'banChatMember', 'restrictChatMember', 'unbanChatMember']);
 async function tg(method, body = {}) {
-  try {
-    const r = await fetch(API + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json();
-    if (!j.ok && !/message to delete not found|not enough rights|USER_NOT_PARTICIPANT|message can't be deleted/i.test(j.description || '')) console.warn('[tg]', method, j.description);
-    return j.ok ? j.result : null;
-  } catch (e) { console.warn('[tg]', method, e.message); return null; }
+  const tries = RETRY.has(method) ? 4 : 1;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(API + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+      const j = await r.json();
+      if (!j.ok && j.parameters?.retry_after && i < tries - 1) { await sleep(j.parameters.retry_after * 1000); continue; }
+      if (!j.ok && !/message to delete not found|not enough rights|USER_NOT_PARTICIPANT|message can't be deleted/i.test(j.description || '')) console.warn('[tg]', method, j.description);
+      return j.ok ? j.result : null;
+    } catch (e) {
+      console.warn('[tg]', method, e.message, i < tries - 1 ? `(ulang ${i + 1})` : '');
+      if (i < tries - 1) await sleep([1000, 3000, 8000][i]);
+    }
+  }
+  return null;
 }
 
 // ---------- CA resmi dari situs (cache 60 dtk) ----------
@@ -68,7 +78,8 @@ async function isAdmin(chatId, userId) {
   return adminCache.get(chatId).ids.has(userId);
 }
 
-const nameOf = (u) => [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || 'there';
+// NFKC: huruf hias Unicode ("𝖬𝗂𝗌𝗌 𝖧𝖺𝗓𝖺𝗅 | 𝖠𝖽𝗌") jadi huruf biasa, supaya pola nama ikut mengenalinya
+const nameOf = (u) => ([u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || 'there').normalize('NFKC');
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 async function sayTemp(chatId, text, ms = 30_000, extra = {}) {
   const m = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
@@ -113,22 +124,37 @@ const MARKETING = [
 ];
 // pola "Hello Admins, we promote DeFi, AI, Web3… through active crypto communities. DM for affordable promotion"
 MARKETING.push(/\b(we|i)\s+(promote|advertise|market|shill)\s+(defi|ai|web3|nfts?|gaming|presales?|meme|projects?|tokens?|coins?|crypto|your)\b|\bpromot\w*\b.{0,60}\bthrough\b.{0,40}\b(communit\w*|channels?|groups?|networks?|kols?)\b|\bdm\s+(me\s+|us\s+)?(for|to\s+(get|discuss|book|order))\b|\b(affordable|cheap|budget|low.?cost)\s+(promo\w*|marketing|listing|trending|rates?|prices?)\b|\b(promo\w*|marketing)\s*(&|and)\s*(collab\w*|partnerships?)\b|\b(hi|hello|hey|dear)\s+(admins?|devs?|owners?|team)\b.{0,200}\b(we|i|our|my)\b.{0,60}\b(promot\w*|marketing|advertis\w*|listing|collab\w*|partner\w*|trending)\b/is);
-const isMarketing = (t) => MARKETING.some((r) => r.test(t));
+MARKETING.push(/\$\s?\d+.{0,40}\b(dm|pm|inbox)\b|\b(dm|pm|inbox)\b.{0,40}\$\s?\d+|\b(dm|pm|inbox)\b.{0,15}\bif\s+(you'?re\s+)?interest\w*/i);
+const isMarketing = (t) => { const n = despace(t); return MARKETING.some((r) => r.test(n)); };
 // nama akun penjual jasa (mis. "MORGAN DEX PRO", "Trend Booster"): kalau pesannya juga menyinggung vote/boost/bayar → langsung blokir
-const SELLER_NAME = /\b(\d+\s*x\s*gems?|gems?\s*(owner|calls?|hub)|calls?\s*(owner|hub)|\|\s*owner|owner\s*\||kols?\s*(owner|manager|agency|service\w*|network|hub)|trend\w*\s*(owner|manager|agent|desk)|dex\s*(pro|boost\w*|rocket|vote\w*|trend\w*|service\w*)|trend(ing)?\s*(boost\w*|service\w*|bot|pro)|boost(er|ing)?\s*(service\w*|pro)?|marketing|promoter|promotions?|listing\s*(agent|service)|volume\s*(bot|service)|kol\s*(agency|service))\b/i;
-const SELLER_TALK = /\b(vote|votes|boost|rocket|flames?|trend\w*|pay|paid|price|package|deliver\w*|service|promo\w*|listing|volume)\b/i;
-// Hitungan pelanggaran per orang dalam 24 jam, disimpan di state.json (dulu di memori: hilang tiap restart,
+const SELLER_NAME = /\b(\d+\s*x\s*gems?|gems?\s*(owner|calls?|hub)|calls?\s*(owner|hub)|\|\s*owner|owner\s*\||kols?\s*(owner|manager|agency|service\w*|network|hub)|trend\w*\s*(owner|manager|agent|desk)|dex\s*(pro|boost\w*|rocket|vote\w*|trend\w*|service\w*)|trend(ing)?\s*(boost\w*|service\w*|bot|pro)|boost(er|ing)?\s*(service\w*|pro)?|marketing|promoter|promotions?|ads|advertis\w*|influenc\w*|exposure|listing\s*(agent|service)|volume\s*(bot|service)|kol\s*(agency|service))\b/i;
+// 2 Des: yang lolos 30 Nov–1 Des → nama "Peter(Read Bio 100x)", spam dewasa "Don't be shy, say hello!💦🥵",
+// umpan FUD berhuruf spasi "tried to w a r n you… it's a f a r m, I got proof", tawaran "$20, D M if interesting"
+const PROMO_NAME = /\b(read|check|see|look\s*at)\s*(my\s*)?bio\b|\bbio\s*(for|\d+\s*x)\b|\b(link|info)\s*in\s*bio\b/i;
+const ADULT = /\bdon'?t be shy\b|💦|\b(onlyfans|only\s*fans|nudes?|hook\s*up|horny|lonely|dating|single\s*(girls?|ladies|women))\b/iu;
+// "w a r n" → "warn", "D M" / "D.M" → "dm": huruf dipisah spasi/titik untuk mengakali filter
+const despace = (t) => t.normalize('NFKC').replace(/(?<![a-z0-9])[a-z](?:[\s.]+[a-z](?![a-z0-9]))+/gi, (m) => m.replace(/[\s.]+/g, ''));
+const SPACED = /(?<![a-z])(?:[a-z][\s.]){3,}[a-z](?![a-z])/i;
+const FUD_BAIT = /\btried to warn\b|\bnobody (listens|listened)\b|\b(i|we)\s*(got|have)\s*(the\s*)?proofs?\b|\b(it'?s|this is)\s*a\s*(farm|rug|scam|honeypot)\b.{0,80}\b(proofs?|dm|inbox|pm)\b/i;
+// salin-tempel yang sama dari beberapa akun (30 Nov: Peter & Stella "Thank you🚀… Hold this coin…") atau 3× dari satu akun
+const COPY = new Map(); // teks dinormalkan → { users: Map(uid → [msgId]), at }
+function copyKey(t) { const k = despace(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); return k.length >= 20 ? k : null; }
+const SELLER_TALK = /\b(vote|votes|boost|rocket|flames?|trend\w*|pay|paid|price|package|deliver\w*|service|promo\w*|listing|volume|exposure|collab\w*|reach|investors?|d\.?\s?m|mc|market\s*cap)\b/i;
+// Hitungan pelanggaran per orang dalam 3 hari, disimpan di state.json (dulu di memori: hilang tiap restart,
 // sehingga pelaku berulang selalu dapat "peringatan 1" lagi). kind: 'rule' = pola pasti, 'ai' = hanya label AI.
+// Yang dikembalikan = JUMLAH semua jenis (pola + AI) dalam 3 hari: 28 Nov–1 Des Miss Hazal dihapus 8× (bergantian
+// pola & AI) tapi tiap jalur menghitung sendiri, jadi selalu "peringatan 1" dan tak pernah diblokir.
+const STRIKE_WINDOW = 72 * 3600_000;
 function strike(uid, kind = 'rule') {
   STATE.strikes ||= {};
   const now = Date.now(), k = `${kind}:${uid}`, s = STATE.strikes[k];
-  const n = s && now - s.at < 24 * 3600_000 ? s.n + 1 : 1;
+  const n = s && now - s.at < STRIKE_WINDOW ? s.n + 1 : 1;
   STATE.strikes[k] = { n, at: now };
-  for (const [kk, v] of Object.entries(STATE.strikes)) if (now - v.at > 24 * 3600_000) delete STATE.strikes[kk];
+  for (const [kk, v] of Object.entries(STATE.strikes)) if (now - v.at > STRIKE_WINDOW) delete STATE.strikes[kk];
   saveState();
-  return n;
+  return ['rule', 'ai'].reduce((t, kd) => t + (STATE.strikes[`${kd}:${uid}`]?.n || 0), 0);
 }
-// Hapusan oleh AI saja: blokir pada yang ke-3 dalam 24 jam (AI salah 3× ke orang yang sama hampir mustahil;
+// Hapusan oleh AI saja: blokir pada yang ke-3 (pola + AI) dalam 3 hari (AI salah 3× ke orang yang sama hampir mustahil;
 // 30 Nov: Larrymega 4× dan Miss Hazal 3× kembali lagi karena AI tidak pernah memblokir)
 const AI_BAN_AT = 3;
 // GUARD_CAPTCHA=0 mematikan tombol verifikasi anggota baru (bawaan: hidup, menyaring bot)
@@ -285,7 +311,45 @@ async function onMessage(msg) {
     ownerNote(`🛡️ penjual vote/boost diblokir: ${nameOf(from)} — "${text.slice(0, 120)}"`);
     return sayTemp(chatId, `Removed a seller offering paid votes or boosts. Bought votes aren't real holders.`, 20_000);
   }
-  // jasa marketing / listing / trending / ajakan DM → hapus; pelanggaran kedua dalam 24 jam → blokir
+  // nama "Read bio" / spam dewasa / umpan FUD berhuruf spasi → hapus + blokir langsung
+  const plain = despace(text);
+  const why = PROMO_NAME.test(`${nameOf(from)} ${from.username || ''}`) ? 'nama promosi bio'
+    : ADULT.test(text) ? 'spam dewasa'
+    : FUD_BAIT.test(plain) || (SPACED.test(text) && /\b(farm|rug|scam|proofs?|warn\w*|dm|inbox)\b/i.test(plain)) ? 'umpan FUD/DM' : null;
+  if (why) {
+    await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+    await tg('banChatMember', { chat_id: chatId, user_id: from.id, revoke_messages: true });
+    console.log(`[guard] ${why} diblokir`, from.id, nameOf(from));
+    ownerNote(`🛡️ ${why} diblokir: ${nameOf(from)} — "${text.slice(0, 120)}"`);
+    return;
+  }
+  // salin-tempel: teks ≥40 huruf yang sama dari 2 akun berbeda dalam 6 jam → hapus semua + blokir semua;
+  // teks yang sama 3× dari satu akun dalam 6 jam → hapus + pelanggaran
+  const ck = copyKey(text);
+  if (ck) {
+    const now = Date.now();
+    for (const [k, v] of COPY) if (now - v.at > 6 * 3600_000) COPY.delete(k);
+    const e = COPY.get(ck) || { users: new Map(), at: now };
+    e.at = now; (e.users.get(from.id) || e.users.set(from.id, []).get(from.id)).push(msg.message_id); COPY.set(ck, e);
+    if (e.users.size >= 2 && ck.length >= 40) {
+      for (const [uid, ids] of e.users) {
+        for (const id of ids) await tg('deleteMessage', { chat_id: chatId, message_id: id });
+        await tg('banChatMember', { chat_id: chatId, user_id: uid, revoke_messages: true });
+      }
+      console.log('[guard] salin-tempel terkoordinasi diblokir', [...e.users.keys()].join(','));
+      ownerNote(`🛡️ ${e.users.size} akun mengirim teks yang sama, semua diblokir: "${text.slice(0, 120)}"`);
+      COPY.delete(ck);
+      return;
+    }
+    if (e.users.get(from.id).length >= 3) {
+      await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+      const n = strike(from.id);
+      if (n >= 2) { await tg('banChatMember', { chat_id: chatId, user_id: from.id, revoke_messages: true }); console.log('[guard] pengulang diblokir', from.id, nameOf(from)); return; }
+      console.log('[guard] pesan berulang dihapus', from.id, nameOf(from));
+      return sayTemp(chatId, `${esc(nameOf(from))}, please don't post the same message over and over.`, 20_000);
+    }
+  }
+  // jasa marketing / listing / trending / ajakan DM → hapus; pelanggaran kedua (pola + AI) dalam 3 hari → blokir
   if (isMarketing(text)) {
     await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
     const n = strike(from.id);
@@ -375,7 +439,7 @@ const CHATLOG = join(dirname(STATE_FILE), 'chatlog.json');
 let chatlog = []; try { chatlog = JSON.parse(readFileSync(CHATLOG, 'utf8')); } catch {}
 function logChat(from, text) {
   if (!text) return;
-  chatlog.push({ at: new Date().toISOString(), name: nameOf(from), user: from.username || null, text: text.slice(0, 600) });
+  chatlog.push({ at: new Date().toISOString(), id: from.id, name: nameOf(from), user: from.username || null, text: text.slice(0, 600) });
   if (chatlog.length > 800) chatlog = chatlog.slice(-800);
   try { writeFileSync(CHATLOG, JSON.stringify(chatlog)); } catch {}
 }
@@ -496,6 +560,7 @@ Facts (only these):
 - $GHOST launched on Pons (Robinhood Chain) on Nov 25, 2026 at 14:00 UTC (the site went live the same day) and graduated on Nov 28, 2026 (21:14 UTC) to a Uniswap V4 pool, where it trades now. Each trade costs 3% in total: a 1% Pons hook fee plus the 2% creator tax (locked at launch). So "2% creator tax" and "3% per trade" are both correct. Every hour the creator fees are claimed: 25% becomes Ghost Credit (AI credit) for holders, 75% goes to the team.
 - Holder perks for wallets with 100,000+ $GHOST: 30 free chat messages a day (instead of 10 in total), 30 free API calls a day, and 600 API requests a minute instead of 120.
 - Team workspaces (shipped Nov 30, picked by the community poll): one shared balance, a key and a daily limit per member. Start at ghostkeyai.com/account → Team, send each person a one-time invite link (7 days). Members sign in with their own wallet, chat on the team balance (tap the balance in the chat, pick Team) or use their own team API key. The owner sees each member's spend (model, tokens, cost, time), never prompts. Removing a member stops their key at once.
+- Private images (shipped Dec 2, next item from the roadmap): make images at ghostkeyai.com/images or with POST /v1/images/generations. Only image models with a zero-retention provider (today Google Gemini Image and Microsoft MAI Image models; MAI-Image 2.7 Flash is about $0.013 an image, Gemini 2.5 Flash Image about $0.04). The image goes straight back to the browser; the server keeps model, tokens, cost, time and generation ID, never the prompt or the image. On the page, images are saved only in that browser, or not at all with "Don't keep it". Needs a balance (not free messages). Team balance works.
 - Telegram mode (shipped Nov 30): chat with the same 200+ models in a DM with @ghostkeyai_bot, billed to your GHOSTKEY account. Connect at ghostkeyai.com/account → Connect Telegram (one-time link, no key to copy). Commands /model /new /balance /privacy /disconnect. Telegram can read bot chats, so it is labelled convenient, not private. Holders need an average of at least 100,000 $GHOST over 4 readings per hour; share = pool × your average ÷ all eligible averages. Check any wallet at ghostkeyai.com/token, no sign-in.
 - Each hour's split is published and its Merkle root is posted to the GhostLedger contract (0x72d41a95004244E00fa8D3Bd188f8F33F6eA35C8, no owner, verified on Sourcify).
 - X: x.com/ghostkeyai.
@@ -517,7 +582,7 @@ function shouldAnswer(msg, text) {
 // pengirimnya baru (< 3 hari sejak pertama terlihat) atau pesannya memuat kata rawan. Pagu harian AI_SPAM_DAILY (bawaan 500).
 const NEW_MS = 3 * 24 * 3600_000;
 const AI_DAILY = Number(process.env.AI_SPAM_DAILY || 500);
-const RISKY = /promo|promot|market|advert|\bdm\b|\bpm\b|inbox|message me|collab|partner|listing|\blist\b|trend|\bkols?\b|influenc|volume|boost|raid|\bcalls?\b|gems?\b|\d+\s*x\b|vip|service|agency|offer|rates?\b|price ?list|package|admins?\b|owner|airdrop|claim|reward|support|help ?desk|recover|invest|profit|earn|signal|pump|https?:\/\/|t\.me|@\w{4,}/i;
+const RISKY = /promo|promot|market|advert|listed|\bbio\b|proofs?\b|\bfarm\b|warn|\$\s?\d|portfolio|\bdm\b|\bpm\b|inbox|message me|collab|partner|listing|\blist\b|trend|\bkols?\b|influenc|volume|boost|raid|\bcalls?\b|gems?\b|\d+\s*x\b|vip|service|agency|offer|rates?\b|price ?list|package|admins?\b|owner|airdrop|claim|reward|support|help ?desk|recover|invest|profit|earn|signal|pump|https?:\/\/|t\.me|@\w{4,}/i;
 let aiDay = '', aiUsed = 0;
 const aiSeenText = new Map();            // teks → hasil (hemat panggilan untuk spam salin-tempel)
 function markSeen(uid, joined) {
@@ -544,8 +609,8 @@ async function aiJudge(text) {
       headers: { authorization: `Bearer ${OR_KEY}`, 'content-type': 'application/json', 'HTTP-Referer': 'https://ghostkeyai.com', 'X-Title': 'GHOSTKEY Guard' },
       body: JSON.stringify({ model: MODEL, max_tokens: 60, temperature: 0, reasoning: { enabled: false }, provider: { zdr: true, data_collection: 'deny' },
         messages: [{ role: 'system', content: `You moderate the Telegram group of GHOSTKEY, a private AI chat app with the token $GHOST. Classify ONE message.
-"promo" = someone selling or advertising a service or another project: marketing, promotion, KOLs, trending, listings, volume, votes, calls/VIP/gem channels, "DM me/us", collab or partnership pitches from outsiders, recruiting, another token or group.
-"scam" = fake support or admin, airdrop/claim/reward bait, wallet recovery, investment or profit schemes, asking people to DM or click to fix something.
+"promo" = someone selling or advertising a service or another project: marketing, promotion, KOLs, trending, listings, volume, votes, calls/VIP/gem channels, "DM me/us", collab or partnership pitches from outsiders, recruiting, another token or group, paid offers (e.g. "I can make a video for $20"), pushing a specific small listing/trending site ("go listed on X"), "read my bio", dating or adult bait.
+"scam" = fake support or admin, airdrop/claim/reward bait, wallet recovery, investment or profit schemes, asking people to DM or click to fix something, FUD meant to pull people into DMs ("I tried to warn you, it's a farm, I have proof").
 "ok" = everything else, including members hyping $GHOST, asking about price, marketing plans, listings or partnerships for GHOSTKEY, giving the GHOSTKEY team advice or feedback (about marketing, content, videos, the website, growing the community), complaining, joking, or saying they will shill it themselves.
 When unsure, answer ok. Reply with JSON only: {"label":"ok|promo|scam"}` },
           { role: 'user', content: text.slice(0, 1200) }] }),
@@ -563,19 +628,20 @@ async function aiFlag(msg, text) {
   // 26 Nov: AI salah menilai saran marketing dari member asli (AZ) sebagai promo lalu memblokirnya.
   // Sejak itu: (a) balasan ke admin/bot = obrolan dengan tim, tidak dinilai AI;
   // (b) member yang sudah ≥3 pesan bersih tidak dinilai AI (pola regex tetap jalan);
-  // (c) AI menghapus + memberi tahu pemilik; blokir hanya pada hapusan AI ke-3 dalam 24 jam (AI_BAN_AT) atau dari pola pasti.
+  // (c) AI menghapus + memberi tahu pemilik; blokir pada hapusan ke-3 (pola + AI) dalam 3 hari (AI_BAN_AT) atau dari pola pasti.
   const rt = msg.reply_to_message?.from;
   if (rt && (rt.id === me?.id || await isAdmin(chatId, rt.id).catch(() => false))) return false;
-  if ((STATE.clean?.[from.id] || 0) >= 3) return false;
+  // member "bersih" (≥3 pesan) dilewati AI hanya kalau pesannya tidak rawan (2 Des: spammer menyapa "Hi" dulu baru promo)
+  if ((STATE.clean?.[from.id] || 0) >= 3 && !RISKY.test(despace(text))) return false;
   const fresh = Date.now() - (STATE.seen?.[from.id] || 0) < NEW_MS;
-  if (!fresh && !RISKY.test(text)) return false;
-  const label = await aiJudge(text);
+  if (!fresh && !RISKY.test(despace(text))) return false;
+  const label = await aiJudge(despace(text));
   if (label !== 'promo' && label !== 'scam') return false;
   await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
   if (strike(from.id, 'ai') >= AI_BAN_AT) {
     await tg('banChatMember', { chat_id: chatId, user_id: from.id, revoke_messages: true });
     console.log(`[guard] AI ${label} ke-${AI_BAN_AT} → diblokir`, from.id, nameOf(from));
-    ownerNote(`🛡️ diblokir (dihapus AI ${AI_BAN_AT}× dalam 24 jam): ${nameOf(from)} — "${text.slice(0, 160)}"`);
+    ownerNote(`🛡️ diblokir (dihapus ${AI_BAN_AT}× dalam 3 hari): ${nameOf(from)} — "${text.slice(0, 160)}"`);
     return sayTemp(chatId, `${esc(nameOf(from))} was removed for repeated promo.`, 20_000).then(() => true);
   }
   console.log(`[guard] AI ${label} dihapus (tanpa blokir)`, from.id, nameOf(from));
@@ -662,7 +728,7 @@ async function mediaFlag(msg) {
   }
   if (strike(from.id, 'ai') >= AI_BAN_AT) {
     await tg('banChatMember', { chat_id: chatId, user_id: from.id, revoke_messages: true });
-    ownerNote(`🛡️ diblokir (dihapus AI ${AI_BAN_AT}× dalam 24 jam, terakhir gambar): ${nameOf(from)}`);
+    ownerNote(`🛡️ diblokir (dihapus ${AI_BAN_AT}× dalam 3 hari, terakhir gambar): ${nameOf(from)}`);
     return sayTemp(chatId, `${esc(nameOf(from))} was removed for repeated promo.`, 20_000).then(() => true);
   }
   ownerNote(`🛡️ AI menghapus gambar ${v.label} (tanpa blokir): ${nameOf(from)} — teks gambar: "${v.text.slice(0, 140)}"\nKalau salah, minta member itu kirim ulang.`);
