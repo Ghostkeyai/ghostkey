@@ -2,6 +2,7 @@
 // struk per jawaban (token × tarif = biaya) dan laci "What we sent" (receipt.forwarded).
 import { api, chrome, getConfig, clientId, esc, usd, int, compact, rate, labOf, toast, copy, me, signIn, pix, downloadJson, ZDR_LIST, ago } from '/js/common.js';
 import { jsonHtml } from '/js/jsonview.js';
+import { initVault, openVault, changed as vaultChanged, forget as vaultForget } from '/js/vault.js';
 import { readPdf, estTokens, docMessage, ERR_TEXT as PDF_ERR } from '/js/pdf-attach.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -50,7 +51,7 @@ const STORED_LABEL = { model: 'Model name', tokens: 'Token count', cost: 'Cost',
 const store = {
   all() { try { return JSON.parse(localStorage.getItem(KEY_CHATS) || '[]'); } catch { return []; } },
   write(list) {
-    try { localStorage.setItem(KEY_CHATS, JSON.stringify(list)); return true; } catch { return false; }
+    try { localStorage.setItem(KEY_CHATS, JSON.stringify(list)); vaultChanged(); return true; } catch { return false; }
   },
   save(c) {
     const list = this.all().filter((x) => x.id !== c.id);
@@ -60,8 +61,8 @@ const store = {
     const slim = list.map((x) => ({ ...x, messages: x.messages.map((m) => (m.receipt?.forwarded?.body?.messages ? { ...m, receipt: { ...m.receipt, forwarded: { ...m.receipt.forwarded, body: { ...m.receipt.forwarded.body, messages: '[message text not kept in the saved copy, to save browser space]' } } } } : m)) }));
     if (!this.write(slim.slice(0, 50))) this.write(slim.slice(0, 10));
   },
-  remove(id) { this.write(this.all().filter((x) => x.id !== id)); },
-  wipe() { try { localStorage.removeItem(KEY_CHATS); } catch {} },
+  remove(id) { vaultForget(id); this.write(this.all().filter((x) => x.id !== id)); },
+  wipe() { vaultForget(this.all().map((x) => x.id)); try { localStorage.removeItem(KEY_CHATS); } catch {} },
 };
 
 // ---------- Persona (hanya di browser ini) ----------
@@ -84,13 +85,13 @@ const personas = {
   },
   write(list) {
     const l = list.slice(0, MAX_PERSONAS);
-    if (!pMem) { try { localStorage.setItem(KEY_PERSONAS, JSON.stringify(l)); return true; } catch {} }
+    if (!pMem) { try { localStorage.setItem(KEY_PERSONAS, JSON.stringify(l)); vaultChanged(); return true; } catch {} }
     pMem = l;
     return 'tab';
   },
   get(id) { return this.all().find((x) => x.id === id) || null; },
   save(pp) { const list = this.all(); const i = list.findIndex((x) => x.id === pp.id); if (i >= 0) list[i] = pp; else list.unshift(pp); return this.write(list); },
-  remove(id) { this.write(this.all().filter((x) => x.id !== id)); },
+  remove(id) { vaultForget(id); this.write(this.all().filter((x) => x.id !== id)); },
 };
 // rapikan persona dari berkas / masukan: hanya kolom yang dikenal, dipotong ke batas
 function cleanPersona(x) {
@@ -1473,6 +1474,14 @@ async function init() {
     else if (e.code === 'KeyC' && e.shiftKey) { e.preventDefault(); closeKeys(); setCompare(!compareOn); }
     else if ((e.key === '/' || e.code === 'Slash') && !e.shiftKey) { e.preventDefault(); keysOpen() ? closeKeys() : openKeys(); }
   });
+
+  // Riwayat terenkripsi: kunci dari tanda tangan dompet, server hanya menerima ciphertext
+  initVault({
+    chats: () => store.all(),
+    personas: () => personas.all(),
+    apply: ({ chats, personas: ps }) => { store.write(chats); personas.write(ps); renderConvs(); renderPersonas(); },
+  }).catch(() => {});
+  $('#vault-btn').onclick = () => { closeSide(); openVault(); };
 
   // Ekspor & hapus percakapan lokal
   $('#export').onclick = () => {

@@ -20,10 +20,10 @@ export const ROADMAP = {
     'Side-by-side answers: two or three models answer the same question, each with its own receipt and cost (Compare in the chat)',
     'Telegram mode: chat with 200+ models in a DM with @ghostkeyai_bot, connected in one click from the account page, labelled convenient, not private',
     'Team workspaces: one shared balance, a key and a daily limit per member, invite by one-time link, owner sees spend per member but never prompts (account page → Team)',
-    'Private image generation at ghostkeyai.com/images and POST /v1/images/generations: zero-retention image models only (Google Gemini Image, Microsoft MAI Image), image goes straight to the browser, never stored'],
+    'Private image generation at ghostkeyai.com/images and POST /v1/images/generations: zero-retention image models only (Google Gemini Image, Microsoft MAI Image), image goes straight to the browser, never stored',
+    'Encrypted history: chats and personas locked in the browser (AES-256, key from a wallet signature), synced across devices as ciphertext the server cannot open, plus locked backup files (wallet or passphrase)'],
   next: [],
-  later: ['Encrypted chat history export, then cross-device sync',
-    'Voice input through audio models',
+  later: ['Voice input through audio models',
     'Holders suggest which models to add'],
 };
 

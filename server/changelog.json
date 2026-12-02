@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-02-encrypted-history",
+    "date": "2026-12-02",
+    "title": "Encrypted history: your chats on every device",
+    "what": "From the roadmap: press Encrypted sync in the chat sidebar and your chats and personas follow you to every device signed in with the same wallet. Everything is locked in your browser with AES-256 before it leaves, using a key made from your wallet's signature. Our server holds one sealed envelope per account, refuses anything that is not ciphertext, and cannot open it. You can see exactly what it holds, delete it in one tap, or download a locked backup file instead (wallet or passphrase).",
+    "link": "https://ghostkeyai.com/app",
+    "cta": "Turn on sync"
+  },
+  {
     "id": "2026-12-01-new-look-tour",
     "date": "2026-12-01",
     "title": "A calmer look, and a 1-minute tour",

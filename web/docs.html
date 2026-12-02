@@ -51,7 +51,7 @@
     <div class="wrap side-layout">
       <nav class="side-nav" id="toc" aria-label="On this page">
         <a href="#quickstart">Quickstart</a><a href="#auth">API keys</a><a href="#endpoints">Endpoints</a><a href="#models">Models</a>
-        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#telegram">Telegram</a>
+        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#history">History</a><a href="#telegram">Telegram</a>
         <a href="#ghost-credit">Ghost Credit</a><a href="#terms">Terms</a><a href="#privacy">Privacy policy</a>
       </nav>
       <div class="doc">
@@ -175,6 +175,18 @@
   -H "Authorization: Bearer $GHOSTKEY_KEY" -H "Content-Type: application/json" \
   -d '{"model":"microsoft/mai-image-2.7-flash","prompt":"a lighthouse at night","size":"1792x1024"}' \
   | jq -r '.data[0].b64_json' | base64 -d &gt; image.png</code></pre>
+        </section>
+
+        <section id="history">
+          <h2>Encrypted history</h2>
+          <p>Chats and personas live in your browser. <b>Encrypted sync</b> (chat sidebar) keeps them on every device signed in with the same wallet, without us being able to read them.</p>
+          <p><b>The key.</b> Your wallet signs one fixed message (free, no transaction). The browser turns that signature into an AES-256-GCM key with HKDF-SHA256. The signature and the key never leave your browser. The key is kept in this browser's IndexedDB as a non-exportable key, so you sign once per device. When you turn sync on, the wallet is asked to sign twice: some smart wallets sign differently each time, and a key that cannot be made again would lock you out, so those are refused.</p>
+          <p><b>What our server holds.</b> One sealed envelope per account: <code class="inline">{ alg, kdf, wallet, iv, ct }</code> with a version number, size and time. It refuses anything else, including data that does not look like ciphertext. "See what our server holds" in the sync window shows the envelope, and your account export includes it. "Delete server copy" removes it at once.</p>
+          <p><b>Between devices.</b> For each chat the newest version wins. Deleting a chat leaves a marker for 90 days so it is removed on your other devices too. Ghost chats are never saved, so they are never synced. Up to 5 MB of locked history.</p>
+          <p><b>Backup file.</b> Download one locked file, sealed with your wallet or with a passphrase (PBKDF2-SHA256, 600,000 rounds). Restore it on any device to merge it in. Lose the wallet or the passphrase and nobody can open it, including us.</p>
+          <pre class="code"><code>GET  /api/me/vault           → { rev, size, updatedAt, sealed } or 404
+POST /api/me/vault           { baseRev, sealed } → { rev } · 409 if another device saved first
+POST /api/me/vault/delete    → { deleted: true }</code></pre>
         </section>
 
         <section id="telegram">

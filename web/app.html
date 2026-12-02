@@ -230,6 +230,36 @@
   .pe-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--faint); }
   .pe-meta .over { color: var(--bad); }
   .pe-meta .num { white-space: nowrap; }
+  /* Riwayat terenkripsi */
+  .vb-line { display: flex; align-items: center; gap: 8px; width: 100%; margin: 10px 0 2px; padding: 9px 10px; background: #ffffff05; border: 1px solid var(--line-2); border-radius: 8px; color: var(--ink); font: 400 13px/1 var(--font-ui); cursor: pointer; text-align: left; }
+  .vb-line:hover { border-color: #9ff0c855; }
+  .vb-line svg { color: var(--mint); flex: none; }
+  .vb-line .vb-l { flex: 1; white-space: nowrap; }
+  .vb-line .vb-r { display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font-size: 12px; }
+  .vb-dot { width: 7px; height: 7px; border-radius: 50%; background: #5d6661; display: inline-block; flex: none; }
+  .vb-dot[data-s="on"] { background: var(--mint); box-shadow: 0 0 0 3px #9ff0c81f; }
+  .vb-dot[data-s="busy"] { background: var(--mint); animation: vb-pulse 1s ease-in-out infinite; }
+  .vb-dot[data-s="locked"], .vb-dot[data-s="err"] { background: #e8c37a; }
+  @keyframes vb-pulse { 50% { opacity: .35; } }
+  .vb-box { width: min(620px, 100%); }
+  .vb-b { gap: 0; }
+  .vb-lead { font-size: 14px; line-height: 1.6; color: var(--dim); margin: 10px 0 4px; }
+  .vb-busy { margin: 10px 0 0; padding: 10px 12px; border: 1px solid #9ff0c840; background: #9ff0c80d; color: var(--ink); font-size: 13px; border-radius: 8px; }
+  .vb-sec { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; display: grid; gap: 10px; }
+  .vb-sec h3 { font: 400 15px/1.2 var(--font-ui); color: var(--ink); }
+  .vb-sec p { font-size: 13.5px; line-height: 1.55; color: var(--dim); }
+  .vb-sec p b { color: var(--ink); font-weight: 400; }
+  .vb-on { display: flex; align-items: center; gap: 8px; color: var(--ink) !important; }
+  .vb-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .vb-lock { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; color: var(--dim); }
+  .vb-lock label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+  .vb-lock input { accent-color: var(--mint); }
+  .vb-pass { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #vb-rpass { grid-template-columns: 1fr auto; }
+  .vb-pass[hidden] { display: none; }
+  .vb-see summary { cursor: pointer; font-size: 12.5px; color: var(--dim); }
+  .vb-see pre { margin-top: 8px; max-height: 220px; overflow: auto; background: #0b0d0c; border: 1px solid var(--line); padding: 10px; font: 400 11.5px/1.55 var(--font-mono); color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 8px; }
+  @media (max-width: 560px) { .vb-pass { grid-template-columns: 1fr; } }
   .pe-note { font-size: 12.5px; color: var(--dim); border-left: 2px solid var(--mint); padding-left: 10px; margin-top: 4px; }
   .pe-f { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); }
   .pe-f #pe-del { margin-right: auto; }
@@ -413,7 +443,8 @@
     </div>
     <div class="convs" id="convs" aria-live="polite"></div>
     <div class="local-box">
-      <p><svg class="pix" viewBox="0 0 8 8" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 0h4v1H2zM1 1h1v2H1zM6 1h1v2H6zM0 3h8v4H0z"/><path fill="#101211" d="M3 4h2v2H3z"/></svg><span>Chats and personas are saved only in this browser. Prompts and persona instructions pass through our server to the model and are not stored.</span></p>
+      <p><svg class="pix" viewBox="0 0 8 8" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 0h4v1H2zM1 1h1v2H1zM6 1h1v2H6zM0 3h8v4H0z"/><path fill="#101211" d="M3 4h2v2H3z"/></svg><span id="local-note">Chats and personas are saved only in this browser. Prompts and persona instructions pass through our server to the model and are not stored.</span></p>
+      <button class="vb-line" id="vault-btn" type="button" aria-haspopup="dialog" aria-controls="vault" title="Lock your chats with your wallet and sync them across devices, or download a locked backup"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg><span class="vb-l">Encrypted sync</span><span class="vb-r"><i class="vb-dot" id="vault-dot" data-s="off"></i><span id="vault-side">Off</span></span></button>
       <div class="row">
         <button class="btn small ghost" id="export" type="button" aria-label="Export all chats and personas saved in this browser as a JSON file" title="Download every chat and persona saved in this browser as one JSON file. Built here, nothing is sent.">Export</button>
         <button class="btn small ghost" id="wipe" type="button" aria-label="Wipe: delete every chat saved in this browser" title="Delete every chat saved in this browser. Personas stay. Tap twice to confirm.">Wipe</button>

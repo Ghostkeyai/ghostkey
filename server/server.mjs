@@ -10,6 +10,7 @@ import { makeNonce, verifySignIn, sessionCookie, accountFromSession, logout, nor
   listApiKeys, createApiKey, revokeApiKey, updateApiKey, resolveBearer } from './auth.mjs';
 import { getCatalog, modelInfo, publicModel, upstreamOf, publicImageModel } from './openrouter.mjs';
 import { runImage } from './images.mjs';
+import { vaultGet, vaultMeta, vaultPut, vaultDelete, VAULT_MAX } from './vault.mjs';
 import { freeLeft, apiClientId, holderClientId, quoteCredit, creditDeposit, pruneDaily } from './billing.mjs';
 import { runChatStream, runChatJson, cleanMessages, STORED, errText } from './chat.mjs';
 import { buildUpstream, redactForDisplay, STRIPPED, ZDR_LIST_URL, incomingNotSent, droppedFields, FORCED_PROVIDER, WEB_SEARCH } from './privacy.mjs';
@@ -303,6 +304,21 @@ r.get('/api/me/usage.csv', async (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="ghostkey-usage-${new Date().toISOString().slice(0, 10)}.csv"` });
   res.end(lines.join('\n') + '\n');
 });
+// ---------- Riwayat terenkripsi: satu amplop ciphertext per akun (kunci tidak pernah sampai ke server) ----------
+r.get('/api/me/vault', async (req, res) => {
+  const a = needAuth(req, res); if (!a) return;
+  return vaultGet(a.id) || [404, { error: 'no_vault' }];
+});
+r.post('/api/me/vault', async (req, res) => {
+  const a = needAuth(req, res); if (!a) return;
+  if (!rateLimit(`vault:${a.id}`, 240, 3600_000)) return [429, { error: 'slow_down' }];
+  let b; try { b = await readJson(req, VAULT_MAX + 64 * 1024); } catch (e) { return e.status === 400 ? [400, { error: 'bad_vault' }] : [413, { error: 'vault_too_big' }]; }
+  return vaultPut(a, b);
+});
+r.post('/api/me/vault/delete', async (req, res) => {
+  const a = needAuth(req, res); if (!a) return;
+  return vaultDelete(a);
+});
 r.get('/api/me/usage', async (req, res) => {
   const a = needAuth(req, res); if (!a) return;
   return q.all(USAGE_SQL, a.id, a.id, 100).map((u) => usageRow(u, a));
@@ -323,6 +339,7 @@ r.get('/api/me/export', async (req, res, p, url) => {
       txHash: d.tx_hash, asset: d.asset, amountRaw: d.amount_raw, paidUsd: microToUsd(d.paid_micro), creditUsd: microToUsd(d.credit_micro), at: d.created_at })),
     credits: q.all('SELECT hour, credit_micro, created_at FROM credits WHERE account_id=? ORDER BY hour', a.id)
       .map((c) => ({ hour: c.hour, creditUsd: microToUsd(c.credit_micro), at: c.created_at })),
+    encryptedHistory: vaultGet(a.id) ? { ...vaultGet(a.id), note: 'Ciphertext only. The key is made in your browser from your wallet signature and never reaches us, so we cannot open this.' } : null,
     freeApiCallsUsed: config.freeApiCalls - freeLeft(apiClientId(a.id), config.freeApiCalls),
     stored: STORED,
     notStored: ['prompts', 'answers', 'ip_address', 'user_agent', 'device'],
