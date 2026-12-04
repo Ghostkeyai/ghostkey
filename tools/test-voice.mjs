@@ -55,6 +55,11 @@ try {
   ({ r, j } = await post('/api/voice', '{nope'));
   check('JSON rusak → 400', r.status === 400);
 
+  // ---- keheningan total: tidak diteruskan ke model ----
+  const silent = wav(3); silent.fill(0, 44);
+  ({ r, j } = await post('/api/voice', { audio: b64(silent), clientId: CID }));
+  check('WAV hening → teks kosong, tidak dikirim ke model, gratis tak terpakai', r.ok && j.text === '' && j.receipt?.silent === true && j.receipt.costUsd === 0 && j.receipt.forwarded === null, J(j)?.slice(0, 140));
+
   // ---- gratis ----
   const free0 = (await get(`/api/free?clientId=${CID}`)).j.freeLeft;
   ({ r, j } = await post('/api/voice', { audio: b64(wav(7)), clientId: CID }));

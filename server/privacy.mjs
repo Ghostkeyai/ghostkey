@@ -109,7 +109,8 @@ export function buildImageUpstream({ modelId, prompt, aspect = '1:1', textOut = 
 // instruksi transkripsi ditulis server. ZDR dipaksa seperti chat. Audio tidak pernah ditulis ke disk/DB.
 export const VOICE_FORMATS = Object.freeze(['wav', 'mp3', 'flac', 'ogg', 'm4a', 'aac', 'aiff', 'webm']);
 export const VOICE_INSTRUCTION = 'Transcribe this audio exactly as spoken, in the language it is spoken in. Keep the speaker\'s words; add normal punctuation. '
-  + 'Return only the transcript, with no quotes, labels, timestamps or comments. If there is no speech, return nothing.';
+  + 'Return only the transcript, with no quotes, labels, timestamps or comments. Never guess, continue or invent words that are not clearly spoken. '
+  + 'If there is no clear speech, return nothing.';
 export function buildVoiceUpstream({ modelId, data, format = 'wav', language = '', maxTokens = 1200, reasoningOff = true }) {
   const lang = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(language) ? ` The speaker is probably using the language with code "${language}".` : '';
   const body = {

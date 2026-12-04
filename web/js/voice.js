@@ -23,7 +23,8 @@ export async function toWav(blob) {
   const off = new OfflineAudioContext(1, frames, RATE);
   const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
   const pcm = (await off.startRendering()).getChannelData(0);
-  return { wav: encodeWav(pcm, RATE), seconds: decoded.duration };
+  let peak = 0; for (let i = 0; i < pcm.length; i++) { const a = Math.abs(pcm[i]); if (a > peak) peak = a; }
+  return { wav: encodeWav(pcm, RATE), seconds: decoded.duration, peak };
 }
 export function encodeWav(pcm, rate) {
   const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
@@ -146,8 +147,10 @@ async function finish() {
   note(`<span class="vn-spin" aria-hidden="true"></span><span class="t"><b>Transcribing</b> on a zero-retention audio model…</span>`, 'wait');
   let out;
   try {
-    const { wav, seconds } = await toWav(blob);
+    const { wav, seconds, peak } = await toWav(blob);
     if (seconds < 0.4) throw Object.assign(new Error('That was too short to hear anything. Hold for a moment longer.'), { soft: true });
+    // hening total (mic bisu / perangkat salah): jangan kirim. Model bisa mengarang teks dari keheningan.
+    if (peak < 0.01) throw Object.assign(new Error('No sound reached the microphone. Check that the right microphone is selected and not muted. Nothing was sent.'), { soft: true });
     out = await api('/api/voice', { method: 'POST', body: { audio: b64(wav), clientId: H.clientId, ...(H.payer() === 'team' ? { payer: 'team' } : {}) } });
   } catch (e) {
     st = 'idle'; paintBtn();
@@ -158,7 +161,7 @@ async function finish() {
   st = 'idle'; paintBtn();
   const ta = H.textarea, text = (out.text || '').trim();
   if (!text) {
-    note(`${pix('mic', 14)}<span class="t">No speech was heard in that clip. Cost ${usd(out.receipt.costUsd, { max: 6 })}. Try again closer to the microphone.</span><button class="att-x" type="button" data-vn="close" aria-label="Close">${pix('cross', 12)}</button>`, 'bad');
+    note(`${pix('mic', 14)}<span class="t">No speech was heard in that clip${out.receipt.silent ? ', so nothing was sent to a model' : `. Cost ${usd(out.receipt.costUsd, { max: 6 })}`}. Try again closer to the microphone.</span><button class="att-x" type="button" data-vn="close" aria-label="Close">${pix('cross', 12)}</button>`, 'bad');
   } else {
     const before = ta.value.slice(0, ta.selectionStart ?? ta.value.length), after = ta.value.slice(ta.selectionEnd ?? ta.value.length);
     const pad = before && !/\s$/.test(before) ? ' ' : '';

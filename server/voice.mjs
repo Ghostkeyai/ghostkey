@@ -80,6 +80,26 @@ export function audioSeconds(buf, fmt) {
   return buf.length / 2000;
 }
 
+// Puncak amplitudo WAV PCM 16-bit (0..1); null bila bukan PCM 16-bit. Dipakai untuk menolak keheningan total:
+// model audio bisa mengarang kalimat dari rekaman hening, jadi klip seperti itu tidak pernah diteruskan.
+export function wavPeak(buf) {
+  let o = 12, bits = 0, fmt = 0;
+  while (o + 8 <= buf.length) {
+    const id = buf.subarray(o, o + 4).toString('latin1'), size = buf.readUInt32LE(o + 4);
+    if (id === 'fmt ' && o + 24 <= buf.length) { fmt = buf.readUInt16LE(o + 8); bits = buf.readUInt16LE(o + 22); }
+    if (id === 'data') {
+      if (fmt !== 1 || bits !== 16) return null;
+      const end = Math.min(buf.length - 1, o + 8 + size);
+      let peak = 0;
+      for (let i = o + 8; i + 1 <= end; i += 2) { const a = Math.abs(buf.readInt16LE(i)); if (a > peak) peak = a; }
+      return peak / 32768;
+    }
+    o += 8 + size + (size & 1);
+  }
+  return null;
+}
+export const SILENCE_PEAK = 0.01;
+
 // Mode tiruan (tanpa kunci OpenRouter): teks berlabel jelas, biaya = tarif model
 const mockJson = (sec) => ({ id: null, choices: [{ message: { content: `Local test mode (mock): a ${Math.max(1, Math.round(sec))} second clip would be transcribed here.` } }],
   usage: { prompt_tokens: Math.ceil(sec * 25) + 60, completion_tokens: 20, prompt_tokens_details: { audio_tokens: Math.ceil(sec * 25) } } });
@@ -129,6 +149,16 @@ export async function runVoice({ account = null, key = null, clientId = '', ip =
     if (api && body.model && model.id !== (await pickModel(null))?.id) return fail(402, 'top_up');   // gratis: model bawaan saja
     if (getDaily(`voice:${clientId}`).count >= VOICE_FREE_PER_DAY) return fail(402, 'voice_free_used');
     payer = { free: true, source: api ? 'voice_free_api' : 'voice_free' };
+  }
+
+  // ---- keheningan total: jawab kosong tanpa memanggil model (tanpa biaya, tidak memakai klip gratis) ----
+  const peak = format === 'wav' ? wavPeak(buf) : null;
+  if (peak != null && peak < SILENCE_PEAK) {
+    if (payer.account) { release(account.id, heldMicro); keyRelease(key, heldMicro); }
+    const receipt = { kind: 'voice', model: model.id, modelName: model.name, seconds: Math.round(seconds * 10) / 10, format, bytes: buf.length, silent: true,
+      tokensIn: 0, tokensOut: 0, audioTokens: 0, costUsd: 0, costSource: 'not_sent', paidBy: payer.free ? 'free' : 'balance', forwarded: null,
+      stripped: STRIPPED, stored: VOICE_STORED, audioStored: false, transcriptStored: false, mock: !config.openrouterKey, generationId: null, verifyUrl: null };
+    return api ? [200, { text: '', duration: receipt.seconds, model: model.id, ghostkey_receipt: receipt }] : [200, { text: '', receipt }];
   }
 
   // ---- satu panggilan ke OpenRouter ----
