@@ -144,12 +144,15 @@ function liveWall(ledger, stats) {
   const rows = (Array.isArray(ledger) ? ledger : []).filter((h) => h.status === 'posted').sort((a, b) => a.hour - b.hour).slice(-48);
   const sec = document.createElement('section');
   sec.className = 'sec live-wall'; sec.id = 'live';
-  const total = rows.reduce((a, h) => a + Number(h.distributedUsd || 0), 0);
+  // angka besar = total sejak launch dari /api/stats; cadangan: jumlah jam yang tampil
+  const allTime = stats && Number.isFinite(Number(stats.holderCreditPaidUsd));
+  const total = allTime ? Number(stats.holderCreditPaidUsd) : rows.reduce((a, h) => a + Number(h.distributedUsd || 0), 0);
+  const totalNote = allTime ? `to holders since launch, across ${int(stats.hoursPosted)} posted hours` : `to holders in the last ${rows.length} hours`;
   const last = rows.at(-1);
   sec.innerHTML = `<div class="wrap">
     <div class="lw-head">
       <div><span class="kicker">Live · Ghost Credit</span><h2 class="h2">Every hour, <span class="px">paid and posted.</span></h2></div>
-      <div class="lw-big"><b data-roll="${total.toFixed(2)}">$0.00</b><span>to holders in the last ${rows.length} hours</span></div>
+      <div class="lw-big"><b data-roll="${total.toFixed(2)}">$0.00</b><span>${totalNote}</span></div>
     </div>
     <div class="lw-chart" id="lw-chart"></div>
     <div class="lw-meta"><span><i class="now"></i>Last run ${last ? `${hh(last.hour)} UTC · ${usd(last.distributedUsd, { min: 2, max: 2 })} to ${int(last.entries)} wallets` : '—'}</span><a class="link" href="/token#ledger">Open the ledger →</a></div>
