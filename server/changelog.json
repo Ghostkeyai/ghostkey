@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-04-voice-input",
+    "date": "2026-12-04",
+    "title": "Voice input: speak, check the text, send",
+    "what": "From the roadmap: press the mic in the chat and speak for up to 2 minutes. Your browser turns the recording into a WAV file, our server forwards it once to a zero-retention audio model (Gemini 3.1 Flash Lite by default), and the transcript lands in your message box so you can edit it before sending. The audio and the transcript are not stored, and each clip gets a receipt with its cost and exactly what was sent. No sign-in needed: free visitors get 20 clips a day, and they don't use up free messages. Developers: POST /v1/audio/transcriptions, OpenAI-compatible.",
+    "link": "https://ghostkeyai.com/app",
+    "cta": "Try the mic"
+  },
+  {
     "id": "2026-12-02-encrypted-history",
     "date": "2026-12-02",
     "title": "Encrypted history: your chats on every device",

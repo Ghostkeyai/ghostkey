@@ -6,6 +6,7 @@ import { join, extname, normalize } from 'node:path';
 import { config, ROOT, microToUsd, usdToMicro } from './config.mjs';
 import { q, schemaColumns } from './db.mjs';
 import { Router, sendJson, readJson, clientIp, rateLimit } from './http.mjs';
+import { runVoice, voiceModels, voiceErrText, parseMultipart, VOICE_MAX_BYTES, VOICE_FREE_PER_DAY, VOICE_MAX_SEC_WEB, VOICE_DEFAULTS } from './voice.mjs';
 import { makeNonce, verifySignIn, sessionCookie, accountFromSession, logout, normWallet,
   listApiKeys, createApiKey, revokeApiKey, updateApiKey, resolveBearer } from './auth.mjs';
 import { getCatalog, modelInfo, publicModel, upstreamOf, publicImageModel } from './openrouter.mjs';
@@ -425,6 +426,25 @@ r.post('/api/image', async (req) => {
   return runImage({ account, body: b });
 });
 
+// ---------- Voice input (audio → teks; audio & transkrip tidak disimpan) ----------
+const voiceTooBig = (e, api) => [e.status === 413 ? 413 : 400, api ? { error: { message: voiceErrText('bad_audio'), code: 'bad_audio' } } : { error: 'bad_audio', message: voiceErrText('bad_audio') }];
+r.get('/api/voice', async () => ({ maxSeconds: VOICE_MAX_SEC_WEB, freePerDay: VOICE_FREE_PER_DAY, defaultModel: VOICE_DEFAULTS[0],
+  models: (await voiceModels()).map((m) => ({ id: m.id, name: m.name, audioPerM: m.audioIn, outPerM: m.out })) }));
+r.post('/api/voice', async (req) => {
+  const ip = clientIp(req);
+  if (!rateLimit(`voice:${ip}`, 20, 60_000)) return [429, { error: 'slow_down', message: 'Too many voice clips at once. Wait a minute.' }];
+  let b; try { b = await readJson(req, Math.ceil(VOICE_MAX_BYTES * 1.37) + 64 * 1024); } catch (e) { return voiceTooBig(e, false); }
+  const account = accountFromSession(req);
+  if (b.payer === 'team' && account) {
+    const tp = teamPayer(account.id);
+    if (!tp) return [403, { error: 'not_member', message: 'You are not in a team. Switch to your own balance.' }];
+    return runVoice({ account: tp.account, key: tp.key, clientId: '', freeLimit: 0, ip, body: { audio: b.audio, language: b.language } });
+  }
+  const holder = await isHolder(account);
+  return runVoice({ account, ip, clientId: holder ? holderClientId(account.id, 'web') : String(b.clientId || ''),
+    freeLimit: holder ? config.holderFreePerDay : config.freeMessages, body: { audio: b.audio, language: b.language } });
+});
+
 // ---------- OpenAI-compatible ----------
 r.get('/v1/models', async () => ({
   object: 'list',
@@ -468,6 +488,42 @@ r.get('/v1/key', async (req) => {
     freeLeft: holder ? freeLeft(holderClientId(account.id, 'api'), config.holderFreePerDay) : freeLeft(apiClientId(account.id), config.freeApiCalls),
     freePerDay: holder ? config.holderFreePerDay : null,
   };
+});
+r.get('/v1/audio/models', async () => ({
+  object: 'list',
+  data: (await voiceModels()).map((m) => ({ id: m.id, object: 'model', created: m.created, owned_by: m.lab, input: ['audio', 'text'],
+    pricing: { audio_per_million_tokens: m.audioIn, prompt_per_million: m.in, completion_per_million: m.out }, default: m.id === VOICE_DEFAULTS[0], zdr: true, zdr_providers: m.zdrProviders })),
+}));
+// /v1/audio/transcriptions: bentuk OpenAI (multipart `file` + `model` + `language` + `response_format`), atau JSON { audio (base64), model, language }
+r.post('/v1/audio/transcriptions', async (req, res) => {
+  const auth = resolveBearer(req);
+  if (auth.error === 'key_expired') return [401, { error: { message: errText('key_expired'), code: 'key_expired' } }];
+  if (!auth.account) return [401, { error: { message: 'Missing or invalid API key. Create one at /account.', code: 'invalid_api_key' } }];
+  const { account, key } = auth;
+  const holder = !key.memberId && await isHolder(account);
+  const rpm = holder ? config.holderApiRpm : config.apiRpm;
+  if (!rateLimit(`api:${key.memberId ? 'm' + key.memberId : account.id}`, rpm, 60_000)) return [429, { error: { message: `Rate limit: ${rpm} requests per minute.`, code: 'rate_limited' } }];
+  const ct = String(req.headers['content-type'] || '');
+  let body;
+  if (/multipart\/form-data/i.test(ct)) {
+    let size = 0; const chunks = [];
+    for await (const c of req) { size += c.length; if (size > VOICE_MAX_BYTES + 256 * 1024) return voiceTooBig({ status: 413 }, true); chunks.push(c); }
+    const mp = parseMultipart(Buffer.concat(chunks), ct);
+    if (!mp?.file) return voiceTooBig({ status: 400 }, true);
+    body = { audio: mp.file, model: mp.fields.model, language: mp.fields.language, response_format: mp.fields.response_format };
+  } else {
+    try { body = await readJson(req, Math.ceil(VOICE_MAX_BYTES * 1.37) + 64 * 1024); } catch (e) { return voiceTooBig(e, true); }
+  }
+  // model gaya OpenAI ("whisper-1", "gpt-4o-transcribe") → model audio bawaan
+  if (!body.model || /^(whisper|gpt-4o.*transcribe)/i.test(String(body.model))) body.model = null;
+  const clientId = key.memberId ? '' : holder ? holderClientId(account.id, 'api') : apiClientId(account.id);
+  const freeLimit = key.memberId ? 0 : holder ? config.holderFreePerDay : config.freeApiCalls;
+  const [status, out] = await runVoice({ account, key, clientId, ip: clientIp(req), freeLimit, api: true, body });
+  if (status === 200 && body.response_format === 'text') {
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'x-ghostkey-cost': String(out.ghostkey_receipt.costUsd), 'x-ghostkey-generation-id': String(out.ghostkey_receipt.generationId || '') });
+    res.end(out.text); return;
+  }
+  return [status, out];
 });
 r.post('/v1/chat/completions', async (req, res) => {
   const auth = resolveBearer(req);
@@ -555,7 +611,7 @@ const BASE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()',   // mic: hanya situs ini (Voice input)
   ...(config.publicUrl.startsWith('https://') ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
 };
 // CSP per halaman: skrip sebaris (mis. importmap) diizinkan lewat hash sha256 isinya, bukan 'unsafe-inline'.

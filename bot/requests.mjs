@@ -21,10 +21,10 @@ export const ROADMAP = {
     'Telegram mode: chat with 200+ models in a DM with @ghostkeyai_bot, connected in one click from the account page, labelled convenient, not private',
     'Team workspaces: one shared balance, a key and a daily limit per member, invite by one-time link, owner sees spend per member but never prompts (account page → Team)',
     'Private image generation at ghostkeyai.com/images and POST /v1/images/generations: zero-retention image models only (Google Gemini Image, Microsoft MAI Image), image goes straight to the browser, never stored',
-    'Encrypted history: chats and personas locked in the browser (AES-256, key from a wallet signature), synced across devices as ciphertext the server cannot open, plus locked backup files (wallet or passphrase)'],
+    'Encrypted history: chats and personas locked in the browser (AES-256, key from a wallet signature), synced across devices as ciphertext the server cannot open, plus locked backup files (wallet or passphrase)',
+    'Voice input: mic in the chat, up to 2 minutes, transcribed by a zero-retention audio model, audio and transcript not stored, 20 free clips a day; API POST /v1/audio/transcriptions'],
   next: [],
-  later: ['Voice input through audio models',
-    'Holders suggest which models to add'],
+  later: ['Holders suggest which models to add'],
 };
 
 // pesan yang mungkin berisi usulan (saringan murah sebelum memanggil model)

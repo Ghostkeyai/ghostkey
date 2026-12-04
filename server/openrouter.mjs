@@ -47,6 +47,10 @@ export function mergeCatalog(models, zdrEndpoints, attested = (id) => attestatio
       in: inM,
       out: outM,
       vision: (m.architecture?.input_modalities || []).includes('image'),
+      // Voice input: model yang menerima audio + tarif audio (per 1 juta token audio; endpoint ZDR termahal untuk penahanan)
+      audio: (m.architecture?.input_modalities || []).includes('audio'),
+      audioIn: perM(m.pricing?.audio ?? m.pricing?.prompt),
+      zdrMaxAudio: Math.max(perM(m.pricing?.audio ?? m.pricing?.prompt), ...eps.map((e) => perM(e.pricing?.audio ?? e.pricing?.prompt))),
       tools: (m.supported_parameters || []).includes('tools'),
       freeEligible: outM > 0 && zdrMaxOut <= config.freeMaxOutPerM,
       zdr: true,
@@ -65,6 +69,7 @@ export function mergeCatalog(models, zdrEndpoints, attested = (id) => attestatio
         in: ci, out: co, zdrMaxIn: ci, zdrMaxOut: co,
         freeEligible: co <= config.freeMaxOutPerM,
         vision: false,                                  // rute TEE: teks saja (gambar tidak dijamin didukung)
+        audio: false,                                   // rute TEE: tanpa audio
         tools: (ce.supported_parameters || []).includes('tools'),
         zdrProviders: [CONF_PROVIDER.name],
         context: ce.context_length || list.at(-1).context,

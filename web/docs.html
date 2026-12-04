@@ -51,7 +51,7 @@
     <div class="wrap side-layout">
       <nav class="side-nav" id="toc" aria-label="On this page">
         <a href="#quickstart">Quickstart</a><a href="#auth">API keys</a><a href="#endpoints">Endpoints</a><a href="#models">Models</a>
-        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#history">History</a><a href="#telegram">Telegram</a>
+        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#voice">Voice</a><a href="#history">History</a><a href="#telegram">Telegram</a>
         <a href="#ghost-credit">Ghost Credit</a><a href="#terms">Terms</a><a href="#privacy">Privacy policy</a>
       </nav>
       <div class="doc">
@@ -175,6 +175,18 @@
   -H "Authorization: Bearer $GHOSTKEY_KEY" -H "Content-Type: application/json" \
   -d '{"model":"microsoft/mai-image-2.7-flash","prompt":"a lighthouse at night","size":"1792x1024"}' \
   | jq -r '.data[0].b64_json' | base64 -d &gt; image.png</code></pre>
+        </section>
+
+        <section id="voice">
+          <h2>Voice input</h2>
+          <p>Press the mic in the chat and speak for up to 2 minutes. Press it again to stop, or Esc to cancel. The transcript lands in your message box, so you can fix a word before you send.</p>
+          <p><b>What happens to the audio.</b> The recording stays in your tab until you stop. Your browser converts it to a 16 kHz mono WAV file and sends it to our server, which forwards it once to a zero-data-retention audio model (Gemini 3.1 Flash Lite by default) with a fixed instruction to transcribe it. Only text comes back. We don't keep the audio or the transcript: like chat, our database records the model, tokens, cost and time. We don't use the browser's built-in speech recognition, because that sends your voice to the browser maker's servers.</p>
+          <p><b>Cost.</b> Without signing in you get 20 free clips a day (reset 00:00 UTC), and they don't use up your free messages. With a balance a clip costs OpenRouter's price with no markup, about $0.001 for a minute of speech. Every clip gets a receipt with the cost, the generation ID and the request we forwarded (the audio is replaced by its size).</p>
+          <p><b>API.</b> <code class="inline">POST /v1/audio/transcriptions</code> works like OpenAI's: multipart with <code class="inline">file</code> (WAV, MP3, FLAC, OGG, M4A, AAC, AIFF or WebM, up to 5 MB and 10 minutes), optional <code class="inline">model</code>, <code class="inline">language</code> (for example <code class="inline">en</code>) and <code class="inline">response_format</code> (<code class="inline">json</code> or <code class="inline">text</code>). You can also send JSON with <code class="inline">audio</code> as base64. <code class="inline">whisper-1</code> is accepted and mapped to the default model. Audio models: <code class="inline">GET /v1/audio/models</code>.</p>
+          <pre class="code"><code>curl https://ghostkeyai.com/v1/audio/transcriptions \
+  -H "Authorization: Bearer $GHOSTKEY_KEY" \
+  -F file=@note.wav -F language=en
+# → { "text": "…", "duration": 7.4, "model": "google/gemini-3.1-flash-lite", "ghostkey_receipt": { … } }</code></pre>
         </section>
 
         <section id="history">

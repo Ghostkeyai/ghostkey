@@ -105,6 +105,35 @@ export function buildImageUpstream({ modelId, prompt, aspect = '1:1', textOut = 
   return { url: UPSTREAM_URL, headers: buildUpstream({ modelId, messages: [], maxTokens: 1 }).headers, body };
 }
 
+// Voice input: satu klip audio → teks. Klien hanya memberi audio (base64), formatnya, dan petunjuk bahasa (opsional);
+// instruksi transkripsi ditulis server. ZDR dipaksa seperti chat. Audio tidak pernah ditulis ke disk/DB.
+export const VOICE_FORMATS = Object.freeze(['wav', 'mp3', 'flac', 'ogg', 'm4a', 'aac', 'aiff', 'webm']);
+export const VOICE_INSTRUCTION = 'Transcribe this audio exactly as spoken, in the language it is spoken in. Keep the speaker\'s words; add normal punctuation. '
+  + 'Return only the transcript, with no quotes, labels, timestamps or comments. If there is no speech, return nothing.';
+export function buildVoiceUpstream({ modelId, data, format = 'wav', language = '', maxTokens = 1200, reasoningOff = true }) {
+  const lang = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(language) ? ` The speaker is probably using the language with code "${language}".` : '';
+  const body = {
+    model: modelId,
+    messages: [{ role: 'user', content: [{ type: 'text', text: VOICE_INSTRUCTION + lang }, { type: 'input_audio', input_audio: { data, format } }] }],
+    temperature: 0,
+    max_tokens: maxTokens,
+    stream: false,
+    usage: { include: true },
+    provider: { ...FORCED_PROVIDER },
+  };
+  if (reasoningOff) body.reasoning = { enabled: false };
+  return { url: UPSTREAM_URL, headers: buildUpstream({ modelId, messages: [], maxTokens: 1 }).headers, body };
+}
+// Salinan struk: audio base64 diganti keterangan ukurannya (isi audio tidak ikut ke struk maupun log)
+export function redactVoice(upstream) {
+  const v = redactForDisplay(upstream);
+  v.body = JSON.parse(JSON.stringify(v.body));
+  for (const p of v.body.messages?.[0]?.content || []) {
+    if (p.type === 'input_audio') p.input_audio = { ...p.input_audio, data: `…(${Math.round((p.input_audio.data.length * 3) / 4 / 1024)} KB of ${p.input_audio.format} audio, not shown and not stored)` };
+  }
+  return v;
+}
+
 // Potong string sangat panjang (mis. gambar data:… base64) supaya struk tetap ringan dibaca.
 function shorten(v) {
   if (typeof v === 'string') {

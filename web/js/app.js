@@ -4,6 +4,7 @@ import { api, chrome, getConfig, clientId, esc, usd, int, compact, rate, labOf, 
 import { jsonHtml } from '/js/jsonview.js';
 import { initVault, openVault, changed as vaultChanged, forget as vaultForget } from '/js/vault.js';
 import { readPdf, estTokens, docMessage, ERR_TEXT as PDF_ERR } from '/js/pdf-attach.js';
+import { initVoice } from '/js/voice.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const CID = clientId();
@@ -1317,6 +1318,9 @@ async function init() {
   $('#att').addEventListener('click', (e) => { if (e.target.closest('[data-att-x]')) clearAtt(); });
   renderWeb();
   $('#web-btn').onclick = toggleWeb;
+  // Voice input: teks hasil transkripsi masuk ke kotak pesan; saldo diperbarui dari struk
+  initVoice({ btn: $('#mic-btn'), note: $('#voice-note'), textarea: $('#prompt'), clientId: CID, payer: () => (payTeam ? 'team' : ''),
+    onDone: (r) => { if (r?.balanceUsd != null && account) { account.balanceUsd = receiptBal(r); if (payTeam) account.team.spendableUsd = account.balanceUsd; renderMeter(); } } });
   $('#web-note').addEventListener('click', (e) => { if (e.target.closest('[data-web-x]')) { webOn = false; renderWeb(); } });
   const comp = $('.composer');
   comp.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); comp.classList.add('drop'); } });

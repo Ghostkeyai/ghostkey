@@ -18,6 +18,7 @@ const AREAS = [
 const F = [
   // Chat
   { a: 'chat', t: '200+ models, zero data retention', p: 'GPT, Claude, Gemini, DeepSeek, Llama, Qwen and more. Only providers that keep nothing after answering, read live from OpenRouter\'s zero-retention list.', l: '/models', c: 'See the models', d: null },
+  { a: 'chat', t: 'Voice input', p: 'Press the mic, speak up to 2 minutes, and edit the text before sending. Audio goes once to a zero-retention audio model and is not stored. 20 free clips a day without signing in.', l: '/app', c: 'Try the mic', d: '2026-12-04' },
   { a: 'chat', t: 'Encrypted history', p: 'Sync chats and personas across devices, locked in your browser with a key from your wallet signature. Our server holds only ciphertext it cannot open. Or download a locked backup file.', l: '/app', c: 'Turn on sync', d: '2026-12-02' },
   { a: 'chat', t: 'Private images', p: 'Make images with zero-retention image models only. The image comes straight back to your browser; we keep the model, cost and time, never the prompt or the image. Also on the API.', l: '/images', c: 'Make an image', d: '2026-12-01' },
   { a: 'chat', t: 'Side-by-side answers', p: 'Ask two or three models once and read the answers next to each other, each with its own cost. Keep the one you like.', l: '/app', c: 'Compare models', d: '2026-11-29' },
