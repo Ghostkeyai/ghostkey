@@ -54,6 +54,7 @@ const F = [
   { a: 'holders', t: 'Live creator-fee meter', p: 'What is waiting in escrow and what has been split 25% to holders and 75% to the team, read from the chain.', l: '/token#fees', c: 'Open the meter', d: '2026-11-25' },
   { a: 'holders', t: 'Monthly fee report', p: 'Fees in, Ghost Credit out, team share out, for every month. Nine checks run before it shows, and a public script re-runs them.', l: '/report', c: 'Open the report', d: '2026-11-26' },
   { a: 'holders', t: 'Graduation diplomas', p: 'Every wallet holding when the curve closed at 4.2 ETH on Nov 28 gets a diploma, read from the chain.', l: '/graduation', c: 'Find yours', d: '2026-11-28' },
+  { a: 'holders', t: 'Suggest the next model', p: 'Hold 100,000 $GHOST and pick one model OpenRouter has that GHOSTKEY does not. One wallet, one signal. Totals public at /api/suggest, wallets never shown.', l: '/models#suggest', c: 'Signal a model', d: '2026-12-09' },
 ];
 
 const DAY = 86400_000;

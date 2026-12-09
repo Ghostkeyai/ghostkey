@@ -51,7 +51,7 @@
     <div class="wrap side-layout">
       <nav class="side-nav" id="toc" aria-label="On this page">
         <a href="#quickstart">Quickstart</a><a href="#auth">API keys</a><a href="#endpoints">Endpoints</a><a href="#models">Models</a>
-        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#voice">Voice</a><a href="#history">History</a><a href="#telegram">Telegram</a>
+        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#voice">Voice</a><a href="#suggest">Suggest a model</a><a href="#history">History</a><a href="#telegram">Telegram</a>
         <a href="#ghost-credit">Ghost Credit</a><a href="#terms">Terms</a><a href="#privacy">Privacy policy</a>
       </nav>
       <div class="doc">
@@ -187,6 +187,18 @@
   -H "Authorization: Bearer $GHOSTKEY_KEY" \
   -F file=@note.wav -F language=en
 # → { "text": "…", "duration": 7.4, "model": "google/gemini-3.1-flash-lite", "ghostkey_receipt": { … } }</code></pre>
+        </section>
+
+        <section id="suggest">
+          <h2>Suggest a model</h2>
+          <p>OpenRouter lists models that GHOSTKEY does not offer, usually because no provider promises zero data retention for them yet. Holders can say which of them they want first, at <a class="link" href="/models#suggest">Models → Holders suggest models</a>.</p>
+          <p><b>Who can signal.</b> A signed-in wallet holding at least 100,000 $GHOST (team and pool wallets excluded). One wallet, one signal: you can move it to another model or take it back. Balances are re-read on-chain every hour; below the minimum your signal pauses and counts again once you are back above it.</p>
+          <p><b>What is public.</b> The count per model, the date of its first signal, and why it is not here yet. Which wallet signalled which model is never published. Our database keeps one row per signalling account (the model id and times), and it appears in your account export.</p>
+          <p><b>When a model is added.</b> The catalog is read from OpenRouter's zero-retention list, not picked by hand. When a requested model gets a zero-retention provider it goes live on its own, its count is frozen under "Added after holders asked", and its signals are released. A request list, not governance: it sets what we ask providers for first, nothing else.</p>
+          <pre class="code"><code>GET  /api/suggest            → { waiting: [{ id, name, signals, since, why }], added: [...], totals, rules }
+GET  /api/suggest/models     → models you can signal (on OpenRouter, not on GHOSTKEY)
+GET  /api/me/suggest         → { holder, ghost, minTokens, signal }
+POST /api/me/suggest         { model } to signal or move · { withdraw: true } to take it back</code></pre>
         </section>
 
         <section id="history">

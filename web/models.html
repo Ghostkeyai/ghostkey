@@ -52,6 +52,37 @@
     .mtable td.c-ok { grid-column: 1 / -1; }
     .mtable td.c-ok:empty { display: none; }
   }
+  /* Holders suggest models: papan permintaan + panel sinyal */
+  .sg-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .sg-grid { grid-template-columns: 1fr; } }
+  .sg-board { border-top: 1px solid var(--line); }
+  .sg-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 14px; align-items: center; padding: 14px 2px; border-bottom: 1px solid var(--line); }
+  .sg-row .rk { font: 400 12px var(--font-mono); color: var(--faint); }
+  .sg-row .nm { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sg-row .nm small { color: var(--faint); font: 400 12px var(--font-mono); margin-left: 8px; }
+  .sg-row .ct { font: 400 20px/1 var(--font-ui); color: var(--mint); text-align: right; min-width: 64px; }
+  .sg-row .ct span { display: block; font: 400 10.5px var(--font-mono); color: var(--faint); margin-top: 4px; }
+  .sg-row .bar { grid-column: 2 / 3; height: 3px; background: var(--line); position: relative; overflow: hidden; }
+  .sg-row .bar i { position: absolute; inset: 0 auto 0 0; background: var(--mint); border-radius: 0 2px 2px 0; transition: width .6s cubic-bezier(.2,.7,.2,1); }
+  .sg-row .why { grid-column: 2 / 4; font-size: 12.5px; color: var(--faint); }
+  .sg-row.added .ct { color: var(--ink); }
+  .sg-empty { padding: 28px 2px; color: var(--dim); border-bottom: 1px solid var(--line); }
+  .sg-sub { font: 500 11.5px/1 var(--font-mono); letter-spacing: .08em; color: var(--dim); text-transform: uppercase; margin: 28px 0 4px; }
+  .sg-meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font: 400 12px var(--font-mono); color: var(--faint); margin-top: 14px; }
+  .sg-panel .body-p { margin-bottom: 14px; }
+  .sg-pick { max-height: 300px; overflow: auto; border: 1px solid var(--line); margin: 10px 0 14px; }
+  .sg-pick button { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 12px; color: var(--ink); cursor: pointer; font: inherit; }
+  .sg-pick button:last-child { border-bottom: 0; }
+  .sg-pick button:hover { background: #ffffff06; }
+  .sg-pick button[aria-pressed="true"] { background: #7ef2c40d; box-shadow: inset 2px 0 0 var(--mint); }
+  .sg-pick button small { grid-column: 1 / -1; color: var(--faint); font: 400 11.5px var(--font-mono); }
+  .sg-pick button .n { color: var(--mint); font: 400 12px var(--font-mono); }
+  .sg-mine { border: 1px solid var(--line-2); padding: 14px; margin-bottom: 14px; }
+  .sg-mine b { font-weight: 500; }
+  .sg-mine .hint { margin-top: 4px; }
+  .sg-rules { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 8px; }
+  .sg-rules li { font-size: 13px; color: var(--dim); padding-left: 16px; position: relative; }
+  .sg-rules li::before { content: ""; position: absolute; left: 0; top: .62em; width: 6px; height: 1px; background: var(--mint); }
 </style>
 <meta property="og:title" content="Models &amp; prices · GHOSTKEY">
 <meta property="og:type" content="website">
@@ -127,8 +158,38 @@
       <div class="more-row" id="more" hidden><button class="btn ghost" id="more-btn" type="button">Show all</button></div>
     </div>
   </section>
+  <section class="sec" id="suggest">
+    <div class="wrap">
+      <div class="sec-h">
+        <div>
+          <span class="kicker">Holders suggest models</span>
+          <h2>Which model should we chase next?</h2>
+          <p><span id="sg-nmiss">Many</span> models on OpenRouter are not on GHOSTKEY, mostly because no provider promises zero retention for them yet. Each wallet holding <span id="sg-min">100,000</span> $GHOST gets one signal. The totals are public; who signalled what is not.</p>
+        </div>
+        <a class="proof-link" href="/api/suggest" target="_blank" rel="noopener">/api/suggest</a>
+      </div>
+      <div class="sg-grid">
+        <div>
+          <div class="sg-board" id="sg-board"><p class="loading-line">Loading the tally</p></div>
+          <div id="sg-added"></div>
+          <div class="sg-meta"><span id="sg-totals"></span><span id="sg-upd"></span></div>
+        </div>
+        <div class="panel sg-panel" id="sg-panel">
+          <div class="panel-h">Your signal</div>
+          <div id="sg-me"><p class="loading-line">Checking your wallet</p></div>
+          <ul class="sg-rules">
+            <li>One wallet, one signal. You can move it or take it back any time.</li>
+            <li>Balances are re-read on-chain every hour. Below the minimum, your signal pauses until you are back above it.</li>
+            <li>When OpenRouter lists a zero-retention provider for a model, it goes live here, the tally freezes and the signals are released.</li>
+            <li>A request list, not governance. It sets what we ask providers for first, nothing else.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 <footer id="foot"></footer>
 <script type="module" src="/js/models.js"></script>
+<script type="module" src="/js/suggest.js"></script>
 </body>
 </html>

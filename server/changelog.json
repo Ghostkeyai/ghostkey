@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-09-holders-suggest-models",
+    "date": "2026-12-09",
+    "title": "Holders suggest models: one wallet, one signal",
+    "what": "From the roadmap, the last item on it: at ghostkeyai.com/models#suggest, any wallet holding 100,000 $GHOST can pick one model that OpenRouter has and GHOSTKEY does not, usually because no provider promises zero retention for it yet. One wallet, one signal, and you can move it or take it back. Balances are re-read on-chain every hour. The totals are public at /api/suggest; which wallet signalled what is never published. When a model gets a zero-retention provider it goes live here on its own, its tally is frozen on the page and the signals are released. A request list, not governance.",
+    "link": "https://ghostkeyai.com/models#suggest",
+    "cta": "Signal a model"
+  },
+  {
     "id": "2026-12-04-voice-input",
     "date": "2026-12-04",
     "title": "Voice input: speak, check the text, send",

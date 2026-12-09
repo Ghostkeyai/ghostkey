@@ -516,6 +516,27 @@ async function changelogAnnouncer() {
   }
 }
 
+// ---------- model usulan holder yang kini live (sumber: /api/suggest → added) ----------
+// Saat pertama jalan, yang sudah ada dianggap sudah diumumkan; tiap model baru diumumkan sekali.
+async function suggestAnnouncer() {
+  for (;;) {
+    try {
+      const d = await (await fetch(SITE_API + '/api/suggest')).json();
+      const added = Array.isArray(d?.added) ? d.added : [];
+      const key = (m) => `${m.id}@${m.addedAt}`;
+      if (!Array.isArray(STATE.suggestAnnounced)) { STATE.suggestAnnounced = added.map(key); saveState(); }
+      for (const m of added.filter((x) => !STATE.suggestAnnounced.includes(key(x))).reverse()) {
+        const text = `🗳 <b>Holders asked, it's live: ${esc(m.name)}</b>\n\n${m.signals} holder signal${m.signals === 1 ? '' : 's'} put it on the list. OpenRouter now lists a zero-retention provider for it, so it is on GHOSTKEY at OpenRouter's price. Those signals are released: pick the next one.`;
+        await tg('sendMessage', { chat_id: ALERT_CHAT, text, parse_mode: 'HTML', disable_web_page_preview: true,
+          reply_markup: { inline_keyboard: [[{ text: 'Try it', url: `https://ghostkeyai.com${m.href || '/app'}?model=${encodeURIComponent(m.id)}` }, { text: 'Signal the next one', url: 'https://ghostkeyai.com/models#suggest' }]] } });
+        STATE.suggestAnnounced.push(key(m)); saveState();
+        console.log('[suggest] diumumkan', m.id);
+        await sleep(2000);
+      }
+    } catch (e) { console.warn('[suggest]', e.message); }
+    await sleep(300_000);
+  }
+}
 
 // ---------- agent: balas obrolan seperti orang, berpijak pada fakta resmi ----------
 const OR_KEY = process.env.OPENROUTER_API_KEY || '';
@@ -562,6 +583,7 @@ Facts (only these):
 - Team workspaces (shipped Nov 30, picked by the community poll): one shared balance, a key and a daily limit per member. Start at ghostkeyai.com/account → Team, send each person a one-time invite link (7 days). Members sign in with their own wallet, chat on the team balance (tap the balance in the chat, pick Team) or use their own team API key. The owner sees each member's spend (model, tokens, cost, time), never prompts. Removing a member stops their key at once.
 - Private images (shipped Dec 1, next item from the roadmap): make images at ghostkeyai.com/images or with POST /v1/images/generations. Only image models with a zero-retention provider (today Google Gemini Image and Microsoft MAI Image models; MAI-Image 2.7 Flash is about $0.013 an image, Gemini 2.5 Flash Image about $0.04). The image goes straight back to the browser; the server keeps model, tokens, cost, time and generation ID, never the prompt or the image. On the page, images are saved only in that browser, or not at all with "Don't keep it". Needs a balance (not free messages). Team balance works.
 - Voice input (shipped Dec 4, from the roadmap): press the mic in the chat at ghostkeyai.com/app and speak up to 2 minutes. The audio goes once to a zero-retention audio model (Gemini 3.1 Flash Lite by default) and the text lands in the message box to edit before sending. Audio and transcript are not stored. No sign-in needed: 20 free clips a day that don't use up free messages; with a balance it costs OpenRouter's price (about $0.001 per minute). API: POST /v1/audio/transcriptions, OpenAI-compatible.
+- Holders suggest models (shipped Dec 9, the last roadmap item): at ghostkeyai.com/models#suggest a wallet holding 100,000 $GHOST picks one model that OpenRouter has but GHOSTKEY does not (usually because no provider offers zero retention for it yet). One wallet one signal, movable or withdrawable. Balances re-read on-chain hourly. Totals public at /api/suggest, wallets never published. When a model gets a zero-retention provider it goes live automatically and its tally freezes. A request list, not governance: it sets what the team asks providers for first.
 - Encrypted history (shipped Dec 2, from the roadmap): press Encrypted sync in the chat sidebar. Chats and personas are locked in the browser with AES-256 using a key made from a wallet signature (free, no transaction), then synced to every device signed in with the same wallet. The server stores only the sealed ciphertext, refuses anything else, and cannot open it; the user can view it and delete it in one tap. Also a locked backup file (wallet or passphrase). Lose the wallet or passphrase and nobody can open it, including the team. Ghost chats are never synced.
 - Telegram mode (shipped Nov 30): chat with the same 200+ models in a DM with @ghostkeyai_bot, billed to your GHOSTKEY account. Connect at ghostkeyai.com/account → Connect Telegram (one-time link, no key to copy). Commands /model /new /balance /privacy /disconnect. Telegram can read bot chats, so it is labelled convenient, not private. Holders need an average of at least 100,000 $GHOST over 4 readings per hour; share = pool × your average ÷ all eligible averages. Check any wallet at ghostkeyai.com/token, no sign-in.
 - Each hour's split is published and its Merkle root is posted to the GhostLedger contract (0x72d41a95004244E00fa8D3Bd188f8F33F6eA35C8, no owner, verified on Sourcify).
@@ -1045,6 +1067,7 @@ async function creditAnnouncer() {
 }
 creditAnnouncer();
 changelogAnnouncer();
+suggestAnnouncer();
 
 // ---------- antrean posting kit ke grup (STATE_DIRECTORY/kit/queue.json + gambar) ----------
 // queue.json: [{ id, at (ISO), text, photo (nama berkas di folder kit), pin }]. Tiap id dikirim sekali (dicatat di state).

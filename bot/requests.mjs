@@ -22,9 +22,10 @@ export const ROADMAP = {
     'Team workspaces: one shared balance, a key and a daily limit per member, invite by one-time link, owner sees spend per member but never prompts (account page → Team)',
     'Private image generation at ghostkeyai.com/images and POST /v1/images/generations: zero-retention image models only (Google Gemini Image, Microsoft MAI Image), image goes straight to the browser, never stored',
     'Encrypted history: chats and personas locked in the browser (AES-256, key from a wallet signature), synced across devices as ciphertext the server cannot open, plus locked backup files (wallet or passphrase)',
-    'Voice input: mic in the chat, up to 2 minutes, transcribed by a zero-retention audio model, audio and transcript not stored, 20 free clips a day; API POST /v1/audio/transcriptions'],
+    'Voice input: mic in the chat, up to 2 minutes, transcribed by a zero-retention audio model, audio and transcript not stored, 20 free clips a day; API POST /v1/audio/transcriptions',
+    'Holders suggest models: wallets with 100K $GHOST give one signal each for a model OpenRouter has but GHOSTKEY does not; public tally at /api/suggest, wallets never shown (ghostkeyai.com/models#suggest)'],
   next: [],
-  later: ['Holders suggest which models to add'],
+  later: [],
 };
 
 // pesan yang mungkin berisi usulan (saringan murah sebelum memanggil model)
@@ -41,7 +42,7 @@ const SYSTEM = `You triage feature requests posted in the Telegram group of GHOS
 ## Roadmap
 Shipped: ${ROADMAP.shipped.join('; ')}
 Next (being built): ${ROADMAP.next.join('; ') || 'every Next item has shipped; new ones will be picked from Later and announced'}
-Later (no dates): ${ROADMAP.later.join('; ')}
+Later (no dates): ${ROADMAP.later.join('; ') || 'empty: every roadmap item has shipped (26 of 26); new items come from holder requests and /request'}
 
 ## Decide
 kind:

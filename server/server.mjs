@@ -20,6 +20,7 @@ import { startHarvester, harvesterReady } from './harvester.mjs';
 import { configData, statsData, proofData } from './public.mjs';
 import { codeUrl } from './config.mjs';
 import { buildInfo } from './build.mjs';
+import { suggestTally, suggestCandidates, mySignal, setSignal, withdrawSignal, recheckHolders, settleAdded } from './suggest.mjs';
 import { teamView, teamPayer, createTeam, renameTeam, createInvite, cancelInvite, previewInvite, joinTeam, issueMemberKey, updateMember, removeMember, leaveTeam, closeTeam } from './team.mjs';
 // sidik jari kode dihitung sekali saat menyala, sebelum menerima permintaan
 const BUILD = buildInfo(ROOT, config.links.github);
@@ -149,6 +150,33 @@ async function isHolder(account) {
   holderCache.set(w, { ok, exp: Date.now() + ttl });
   if (holderCache.size > 5000) holderCache.delete(holderCache.keys().next().value);
   return ok;
+}
+
+// ---------- Holders suggest models ----------
+// Hitungan publik (tanpa dompet) + daftar model OpenRouter yang belum ada di sini. Sinyal hanya dari pemegang, satu per dompet.
+r.get('/api/suggest', async () => suggestTally(await getCatalog()));
+r.get('/api/suggest/models', async () => { const c = await getCatalog(); return { updatedAt: c.at, models: suggestCandidates(c) }; });
+r.get('/api/me/suggest', async (req, res) => {
+  const a = needAuth(req, res); if (!a) return;
+  let ghost = null;
+  try { ghost = await ghostBalance(a.wallet); } catch {}
+  return { holder: await isHolder(a), ghost, minTokens: config.holderMinTokens, signal: mySignal(a.id, await getCatalog()) };
+});
+r.post('/api/me/suggest', async (req, res) => {
+  const a = needAuth(req, res); if (!a) return;
+  if (!rateLimit(`suggest:${a.id}`, 20, 3600_000)) return [429, { error: 'slow_down' }];
+  const b = await readJson(req).catch(() => ({}));
+  const cat = await getCatalog();
+  if (b.withdraw) return withdrawSignal(a.id);
+  holderCache.delete(a.wallet.toLowerCase());                    // baca saldo segar saat memberi sinyal
+  return setSignal(a.id, b.model, { holder: await isHolder(a), cat });
+});
+// Saldo segar untuk cek ulang tiap jam: true/false, atau null bila RPC gagal (sinyal dibiarkan apa adanya)
+async function holderNow(wallet) {
+  const w = String(wallet || '').toLowerCase();
+  if (!config.ghostToken) return null;
+  const g = await ghostBalance(w);
+  return g == null ? null : !isExcludedWallet(w) && g >= config.holderMinTokens;
 }
 
 r.get('/api/holder/:wallet', async (req, res, p) => {
@@ -341,6 +369,8 @@ r.get('/api/me/export', async (req, res, p, url) => {
     credits: q.all('SELECT hour, credit_micro, created_at FROM credits WHERE account_id=? ORDER BY hour', a.id)
       .map((c) => ({ hour: c.hour, creditUsd: microToUsd(c.credit_micro), at: c.created_at })),
     encryptedHistory: vaultGet(a.id) ? { ...vaultGet(a.id), note: 'Ciphertext only. The key is made in your browser from your wallet signature and never reaches us, so we cannot open this.' } : null,
+    modelSignal: q.all('SELECT model_id, active, created_at, updated_at FROM model_signals WHERE account_id=?', a.id)
+      .map((s) => ({ model: s.model_id, counting: !!s.active, createdAt: s.created_at, updatedAt: s.updated_at, note: 'Your one model signal. Only the total per model is published, never your wallet.' }))[0] || null,
     freeApiCallsUsed: config.freeApiCalls - freeLeft(apiClientId(a.id), config.freeApiCalls),
     stored: STORED,
     notStored: ['prompts', 'answers', 'ip_address', 'user_agent', 'device'],
@@ -734,5 +764,8 @@ server.listen(config.port, config.host, () => {
     q.run('DELETE FROM nonces WHERE expires_at < ?', Date.now());
     q.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
     pruneDaily();
+    recheckHolders(holderNow).catch((e) => console.warn('[suggest] cek ulang pemegang gagal:', e.message));
   }, 3600_000);
+  // model usulan yang kini punya jalur ZDR → tandai "added" (dicek tiap 10 menit, ikut penyegaran katalog)
+  setInterval(() => { getCatalog().then((c) => { for (const m of settleAdded(c)) console.log(`[suggest] model usulan kini live: ${m.id} (${m.signals} sinyal)`); }).catch(() => {}); }, 600_000);
 });

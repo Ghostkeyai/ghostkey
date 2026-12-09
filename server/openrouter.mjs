@@ -133,7 +133,25 @@ export const publicModel = (m) => ({
 // Model & rute yang dikirim ke OpenRouter untuk satu entri katalog (varian Confidential → id asli + provider.only)
 export const upstreamOf = (m) => ({ modelId: m.upstreamId || m.id, only: m.only || null });
 
-const setCatalog = (list, at, source, images = []) => { catalog = { at, list, byId: new Map(list.map((m) => [m.id, m])), images, imageById: new Map(images.map((m) => [m.id, m])), source }; return catalog; };
+const setCatalog = (list, at, source, images = [], missing = []) => { catalog = { at, list, byId: new Map(list.map((m) => [m.id, m])), images, imageById: new Map(images.map((m) => [m.id, m])), missing, missingById: new Map(missing.map((m) => [m.id, m])), source }; return catalog; };
+
+// Model OpenRouter yang BELUM ada di GHOSTKEY (bahan "Holders suggest models"). Varian ber-akhiran (:free, :batch, :tee …)
+// dan alias "~…-latest" dibuang supaya satu model = satu baris. why: 'no_zdr' = belum ada penyedia ZDR sama sekali,
+// 'unsupported' = ada di daftar ZDR tapi belum bisa dipakai di sini (mis. keluaran video/audio, tanpa harga).
+export function missingCatalog(models, zdrEndpoints, haveIds) {
+  const zdr = new Set((zdrEndpoints || []).map((e) => e?.model_id).filter(Boolean));
+  const out = [], seen = new Set();
+  for (const m of models || []) {
+    const id = String(m?.id || '');
+    if (!id || id.includes(':') || id.startsWith('~') || !id.includes('/') || id.startsWith('openrouter/') || haveIds.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    const [labKey] = id.split('/');
+    out.push({ id, name: String(m.name || id).replace(/^[^:]+:\s*/, ''), lab: LABS[labKey] || labKey, created: m.created || 0,
+      why: zdr.has(id) ? 'unsupported' : 'no_zdr' });
+  }
+  out.sort((a, b) => b.created - a.created);
+  return out;
+}
 
 async function fetchJson(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { accept: 'application/json' } });
@@ -150,14 +168,16 @@ async function refresh() {
     if (!list.length) throw new Error('empty ZDR catalog');
     const seen = new Set((mi.data || []).map((x) => x.id));
     const images = mergeImageCatalog([...(mi.data || []), ...m.data.filter((x) => !seen.has(x.id))], z.data);
-    kvSet('catalog', { at: Date.now(), list, images });
-    return setCatalog(list, Date.now(), 'live', images);
+    const missing = missingCatalog([...m.data, ...(mi.data || []).filter((x) => !m.data.some((y) => y.id === x.id))], z.data,
+      new Set([...list.map((x) => x.id), ...images.map((x) => x.id)]));
+    kvSet('catalog', { at: Date.now(), list, images, missing });
+    return setCatalog(list, Date.now(), 'live', images, missing);
   } catch (e) {
     console.warn('[openrouter] katalog gagal diperbarui:', e.message);
     // Gagal ambil → pakai salinan terakhir di memori, lalu di DB; coba lagi ±1 menit kemudian
     if (catalog?.list.length) { catalog.at = Date.now() - CATALOG_TTL + 60_000; return catalog; }
     const saved = kvGet('catalog');
-    return setCatalog(saved?.list || [], Date.now() - CATALOG_TTL + 60_000, saved ? 'db' : 'empty', saved?.images || []);
+    return setCatalog(saved?.list || [], Date.now() - CATALOG_TTL + 60_000, saved ? 'db' : 'empty', saved?.images || [], saved?.missing || []);
   }
 }
 
