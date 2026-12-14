@@ -29,6 +29,7 @@ const F = [
   { a: 'chat', t: 'Personas in your browser', p: 'Save a model with your own instructions. Stored in this browser, not in our database.', l: '/app', c: 'Make a persona', d: '2026-11-26' },
   { a: 'chat', t: 'Confidential models', p: 'Models that run inside hardware enclaves (TEE), labelled, locked to that provider, with a link to their attestation.', l: '/models?conf=1', c: 'See Confidential models', d: '2026-11-27' },
   // Privasi & bukti
+  { a: 'privacy', t: 'Masking before sending', p: 'Emails, phone numbers, IBANs, 0x addresses and your wallet become placeholders in your browser before the request leaves. Add your own patterns.', l: '/docs#masking', c: 'How it works', d: '2026-12-14' },
   { a: 'privacy', t: 'Privacy inspector', p: 'See the exact request a model would receive before you send anything. No wallet, no IP, no device in it.', l: '/privacy', c: 'Open the inspector', d: null },
   { a: 'privacy', t: 'We keep the bill, not the chat', p: 'Stored: model, tokens, cost, time. Never stored: prompts, answers, IP, device. Your chat history stays in your browser.', l: '/privacy', c: 'What we store', d: null },
   { a: 'privacy', t: 'Proof page', p: 'Every claim on this site next to a way to check it, most of them with a script you can run yourself.', l: '/proof', c: 'Open the proof', d: null },

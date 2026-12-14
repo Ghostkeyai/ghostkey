@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-14-mask-before-sending",
+    "date": "2026-12-14",
+    "title": "Masking before sending: your browser hides personal data from the model",
+    "what": "Requested in the group, first item after the roadmap closed. In the chat, emails, phone numbers, IBANs, 0x addresses and your own wallet are swapped for placeholders like [email-1] in your browser, before the request leaves the page. Our server and the model only ever see the placeholders. The same value keeps the same placeholder for the whole chat, so the model can still tell them apart. A preview above the message box shows the exact text that will be sent, with every match struck through. Add your own words or /regex/ patterns; the rules live in your browser, never on our server. On by default, one click to turn off. Check it in \"What we sent\" on any answer.",
+    "link": "https://ghostkeyai.com/app",
+    "cta": "Try it in the chat",
+    "requestedBy": "FamB"
+  },
+  {
     "id": "2026-12-09-holders-suggest-models",
     "date": "2026-12-09",
     "title": "Holders suggest models: one wallet, one signal",

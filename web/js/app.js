@@ -5,6 +5,7 @@ import { jsonHtml } from '/js/jsonview.js';
 import { initVault, openVault, changed as vaultChanged, forget as vaultForget } from '/js/vault.js';
 import { readPdf, estTokens, docMessage, ERR_TEXT as PDF_ERR } from '/js/pdf-attach.js';
 import { initVoice } from '/js/voice.js';
+import { loadRules, saveRules, defaultRules, redactMessages, previewFor, previewHtml, kindsSummary, parseCustom, DEFAULT_KINDS } from '/js/redact.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const CID = clientId();
@@ -108,6 +109,8 @@ let webOn = false;           // pencarian web untuk pesan berikutnya saja; mati 
 const DOC_MAX_CHARS = 200_000;      // ≈50k token: batas satu pesan berdokumen (server menolak >400k karakter total)
 const DOC_FREE_CHARS = 100_000;     // tanpa saldo (pesan gratis): ≈25k token
 let persona = null;          // persona untuk chat baru (chat lama membawa salinannya sendiri)
+// aturan penyamaran (localStorage browser ini; mode hantu → hanya di memori)
+let rdRules = loadRules(), rdOpen = false;
 let ghostOn = false;         // mode hantu: chat sementara, TIDAK PERNAH ditulis ke localStorage; hilang saat pindah/muat ulang
 let editing = null;          // { idx, prevDraft, prevWeb }: pesan pengguna terakhir yang sedang disunting
 
@@ -429,7 +432,7 @@ function msgEl(m, idx) {
   const acts = '<div class="acts" role="group" aria-label="Message actions"></div>';
   if (m.role === 'user') {
     const shown = m.doc ? (m.ask ?? '') : (typeof m.content === 'string' ? m.content : '');
-    el.innerHTML = `<div class="bubble">${m.web ? `<div class="web-chip">${pix('globe', 12)}Web search on for this message</div>` : ''}${m.doc ? `<div class="doc-chip">${pix('doc', 12)}<b>${esc(m.doc.name)}</b><span>${int(m.doc.pages)} page${m.doc.pages === 1 ? '' : 's'} · read in this browser</span></div>` : ''}${esc(shown)}</div>${acts}`;
+    el.innerHTML = `<div class="bubble">${m.web ? `<div class="web-chip">${pix('globe', 12)}Web search on for this message</div>` : ''}${m.doc ? `<div class="doc-chip">${pix('doc', 12)}<b>${esc(m.doc.name)}</b><span>${int(m.doc.pages)} page${m.doc.pages === 1 ? '' : 's'} · read in this browser</span></div>` : ''}${esc(shown)}${m.masked ? `<button class="rd-chip" type="button" data-rdmsg aria-expanded="false" title="Masked in this browser before sending. Click to see what the model got.">${pix('shield', 10)}${int(m.masked)} masked before sending</button>` : ''}</div>${acts}`;
   } else {
     el.innerHTML = `<div class="who">${pix('ghost', 14)}${esc(byId.get(m.model)?.name || m.model || '')}</div><div class="body">${md(m.content)}</div>${acts}${receiptHtml(m.receipt, idx)}`;
   }
@@ -674,6 +677,9 @@ async function send(text) {
   } else userMsg = { role: 'user', content: text };
   const web = webOn;
   if (web) userMsg.web = true;
+  const rdPrefix = [...(c.persona?.instructions ? [{ role: 'system', content: c.persona.instructions }] : []), ...c.messages.slice(-29)];
+  const rdN = previewFor(rdPrefix, userMsg.content, rdRules, { wallet: account?.wallet }).hits.length;
+  if (rdN) userMsg.masked = rdN;
   c.messages.push(userMsg);
   const t = $('#thread');
   const uel = msgEl(userMsg, c.messages.length - 1);
@@ -731,6 +737,7 @@ async function regenerate(i) {
 // Satu permintaan ke /api/chat + baca stream SSE. Dipakai chat biasa DAN mode banding (jalur yang sama).
 // ai.content diisi sambil jalan; galat HTTP → { httpError }, selesai → { receipt, err }. Abort melempar AbortError.
 async function requestAnswer({ modelId, history, web = false, signal, ai, onDelta = () => {} }) {
+  history = redactMessages(history, rdRules, { wallet: account?.wallet }).messages;   // penyamaran: titik terakhir sebelum fetch
   const r = await fetch('/api/chat', {
     method: 'POST', signal, credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
@@ -1209,7 +1216,7 @@ async function importPersonas(file) {
 // ---------- Sidebar di HP ----------
 const closeSide = () => $('#shell').classList.remove('side-open');
 
-function autosize() { const ta = $('#prompt'); ta.style.height = 'auto'; ta.style.height = Math.min(240, ta.scrollHeight) + 'px'; }
+function autosize() { const ta = $('#prompt'); ta.style.height = 'auto'; ta.style.height = Math.min(240, ta.scrollHeight) + 'px'; renderRedact(); }
 
 // ---------- Lampiran PDF ----------
 // Alasan dokumen tidak bisa dikirim dengan model/saldo sekarang ('' = boleh)
@@ -1223,6 +1230,7 @@ function docBlocked(doc) {
   return '';
 }
 function renderAtt() {
+  renderRedact();
   const box = $('#att');
   if (!attached) { box.hidden = true; box.innerHTML = ''; box.classList.remove('bad'); return; }
   box.hidden = false;
@@ -1272,6 +1280,87 @@ function webWhyNot() {
   if (!(account && Number(account.balanceUsd) > 0)) return `Web search needs a balance: each search costs ${usd(cfg.webSearch?.feeUsd ?? 0.007, { max: 4 })}`;
   return '';
 }
+// ---------- Penyamaran sebelum kirim (permintaan komunitas #3) ----------
+// Riwayat yang akan ikut terkirim bersama pesan baru (untuk penomoran pratinjau yang sama persis)
+function rdPrefixNow() {
+  const msgs = chat ? (editing && chat.messages[editing.idx]?.role === 'user' ? chat.messages.slice(0, editing.idx) : chat.messages) : [];
+  const pi = chat ? chat.persona?.instructions : persona?.instructions;
+  return [...(pi ? [{ role: 'system', content: pi }] : []), ...msgs.slice(-29)];
+}
+function renderRedact() {
+  const n = $('#rd-note'), b = $('#rd-btn');
+  if (b) { b.textContent = rdRules.on ? 'Masking: on' : 'Masking: off'; b.classList.toggle('off', !rdRules.on); }
+  if (!n) return;
+  const text = $('#prompt').value;
+  const doc = attached?.state === 'ready' ? attached.doc : null;
+  const ctx = { wallet: account?.wallet };
+  const r = rdRules.on && text.trim() ? previewFor(rdPrefixNow(), text, rdRules, ctx) : { hits: [], parts: [] };
+  const docHits = rdRules.on && doc ? previewFor([], doc.text || '', rdRules, ctx).hits : [];
+  const kinds = {};
+  for (const h of [...r.hits, ...docHits]) kinds[h.kind] = (kinds[h.kind] || 0) + 1;
+  const total = r.hits.length + docHits.length;
+  n.hidden = !total;
+  if (!total) { n.innerHTML = ''; return; }
+  n.innerHTML = `<div class="rd-top">${pix('shield', 14)}<span><b>Masked in this browser before sending:</b> ${esc(kindsSummary(kinds))}${docHits.length ? ` (${int(docHits.length)} in the PDF)` : ''}. The model gets the placeholders, never the originals.</span>`
+    + `<span class="rd-acts">${r.hits.length ? `<button class="act" type="button" data-rd-prev aria-expanded="${rdOpen}">${rdOpen ? 'Hide preview' : 'Preview'}</button>` : ''}<button class="act" type="button" data-rd-rules>Rules</button></span></div>`
+    + (rdOpen && r.hits.length ? `<div class="rd-prev" aria-label="Exact text that will be sent">${previewHtml(r.parts, esc)}</div>` : '');
+}
+
+// Chip "N masked" di gelembung: tampilkan teks yang benar-benar diterima model untuk pesan itu
+function toggleSentPreview(btn) {
+  const el = btn.closest('.msg'), i = Number(el?.dataset.i);
+  const old = el?.querySelector('.rd-prev');
+  if (old) { old.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+  const m = chat?.messages[i];
+  if (!m) return;
+  const prefix = [...(chat.persona?.instructions ? [{ role: 'system', content: chat.persona.instructions }] : []), ...chat.messages.slice(Math.max(0, i - 29), i)];
+  const r = previewFor(prefix, m.doc ? (m.ask ?? '') : m.content, rdRules, { wallet: account?.wallet });
+  const box = document.createElement('div');
+  box.className = 'rd-prev';
+  box.innerHTML = `<div class="rd-cap">${rdRules.on ? 'Sent to the model as' : 'Masking is off now. With your current rules this would be sent as written.'}</div>${r.hits.length ? previewHtml(r.parts, esc) : esc(m.doc ? (m.ask ?? '') : m.content)}${m.doc ? '<div class="rd-cap">The PDF text was masked the same way.</div>' : ''}`;
+  el.querySelector('.bubble').after(box);
+  btn.setAttribute('aria-expanded', 'true');
+}
+
+let rdReturn = null;
+function openRules() {
+  rdReturn = document.activeElement;
+  const r = rdRules;
+  $('#rd-on').checked = r.on;
+  $('#rd-kinds').innerHTML = DEFAULT_KINDS.map((k) => `<label class="rd-kind"><input type="checkbox" data-kind="${k.id}"${r.kinds[k.id] ? ' checked' : ''}><span><b>${esc(k.label)}</b><small>${esc(k.id === 'wallet' && account?.wallet ? `${account.wallet.slice(0, 6)}…${account.wallet.slice(-4)} → [my-wallet]` : k.hint)}</small></span></label>`).join('');
+  $('#rd-custom').value = r.custom;
+  rdTest();
+  $('#rd').classList.add('open');
+  $('#rd-on').focus();
+}
+function closeRules() {
+  $('#rd').classList.remove('open');
+  if (rdReturn && document.contains(rdReturn)) rdReturn.focus();
+  rdReturn = null;
+}
+function rdDraft() {
+  const kinds = {};
+  for (const el of $('#rd-kinds').querySelectorAll('[data-kind]')) kinds[el.dataset.kind] = el.checked;
+  return { on: $('#rd-on').checked, kinds, custom: $('#rd-custom').value };
+}
+// Cek langsung di jendela aturan: baris pola yang rusak + contoh teks uji
+function rdTest() {
+  const d = rdDraft();
+  const { bad } = parseCustom(d.custom);
+  $('#rd-bad').hidden = !bad.length;
+  $('#rd-bad').textContent = bad.length ? `Skipped (not a valid pattern): ${bad.slice(0, 3).join(' · ')}` : '';
+  $('#rd-box').classList.toggle('dim', !d.on);
+  const sample = $('#rd-sample').value;
+  const r = previewFor([], sample, d, { wallet: account?.wallet });
+  $('#rd-out').innerHTML = sample.trim() ? (r.hits.length ? previewHtml(r.parts, esc) : '<span class="faint">Nothing to mask in this text.</span>') : '<span class="faint">Type or paste anything above to see what would be sent.</span>';
+}
+function saveRulesNow() {
+  rdRules = saveRules(rdDraft(), undefined, { memoryOnly: ghostOn });
+  closeRules();
+  renderRedact();
+  toast(ghostOn ? 'Rules saved for this ghost chat only' : rdRules.on ? 'Masking rules saved in this browser' : 'Masking is off');
+}
+
 function renderWeb() {
   const b = $('#web-btn'), n = $('#web-note');
   b.setAttribute('aria-pressed', webOn ? 'true' : 'false');
@@ -1322,6 +1411,19 @@ async function init() {
   initVoice({ btn: $('#mic-btn'), note: $('#voice-note'), textarea: $('#prompt'), clientId: CID, payer: () => (payTeam ? 'team' : ''),
     onDone: (r) => { if (r?.balanceUsd != null && account) { account.balanceUsd = receiptBal(r); if (payTeam) account.team.spendableUsd = account.balanceUsd; renderMeter(); } } });
   $('#web-note').addEventListener('click', (e) => { if (e.target.closest('[data-web-x]')) { webOn = false; renderWeb(); } });
+  // penyamaran: catatan di atas kotak tulis + jendela aturan
+  $('#rd-note').addEventListener('click', (e) => {
+    if (e.target.closest('[data-rd-prev]')) { rdOpen = !rdOpen; renderRedact(); return; }
+    if (e.target.closest('[data-rd-rules]')) openRules();
+  });
+  $('#rd-btn').onclick = openRules;
+  $('#rd-x').onclick = closeRules;
+  $('#rd').addEventListener('click', (e) => { if (e.target === $('#rd')) closeRules(); });
+  $('#rd-form').addEventListener('input', rdTest);
+  $('#rd-form').addEventListener('submit', (e) => { e.preventDefault(); saveRulesNow(); });
+  $('#rd-reset').onclick = () => { const d = defaultRules(); $('#rd-on').checked = d.on; for (const el of $('#rd-kinds').querySelectorAll('[data-kind]')) el.checked = d.kinds[el.dataset.kind]; $('#rd-custom').value = ''; rdTest(); };
+  $('#rd').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeRules(); } });
+  renderRedact();
   const comp = $('.composer');
   comp.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); comp.classList.add('drop'); } });
   comp.addEventListener('dragleave', (e) => { if (!comp.contains(e.relatedTarget)) comp.classList.remove('drop'); });
@@ -1349,6 +1451,8 @@ async function init() {
   });
   $('#tour-btn')?.addEventListener('click', () => openTour());
   $('#thread').addEventListener('click', (e) => {
+    const rdm = e.target.closest('[data-rdmsg]');
+    if (rdm) { toggleSentPreview(rdm); return; }
     const s = e.target.closest('[data-sug]');
     if (s) { send(s.dataset.sug); return; }
     if (e.target.closest('[data-tour]')) { openTour(); return; }
@@ -1471,7 +1575,7 @@ async function init() {
     }
     const mod = IS_MAC ? e.metaKey : e.ctrlKey;
     if (!mod || e.altKey || e.isComposing) return;
-    if ($('#picker').classList.contains('open') || $('#pe').classList.contains('open')) return;
+    if ($('#picker').classList.contains('open') || $('#pe').classList.contains('open') || $('#rd').classList.contains('open')) return;
     if (e.code === 'KeyK' && !e.shiftKey) { e.preventDefault(); closeKeys(); focusSearch(); }
     else if (e.code === 'KeyO' && e.shiftKey) { e.preventDefault(); closeKeys(); newChat(); }
     else if (e.code === 'KeyG' && e.shiftKey) { e.preventDefault(); closeKeys(); regenLast(); }

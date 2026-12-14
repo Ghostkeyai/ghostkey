@@ -23,6 +23,7 @@ export const ROADMAP = {
     'Private image generation at ghostkeyai.com/images and POST /v1/images/generations: zero-retention image models only (Google Gemini Image, Microsoft MAI Image), image goes straight to the browser, never stored',
     'Encrypted history: chats and personas locked in the browser (AES-256, key from a wallet signature), synced across devices as ciphertext the server cannot open, plus locked backup files (wallet or passphrase)',
     'Voice input: mic in the chat, up to 2 minutes, transcribed by a zero-retention audio model, audio and transcript not stored, 20 free clips a day; API POST /v1/audio/transcriptions',
+    'Masking before sending (Dec 14, requested by FamB): the chat masks emails, phone numbers, IBANs, 0x addresses and your wallet in the browser before sending, with a preview and your own patterns (ghostkeyai.com/docs#masking)',
     'Holders suggest models: wallets with 100K $GHOST give one signal each for a model OpenRouter has but GHOSTKEY does not; public tally at /api/suggest, wallets never shown (ghostkeyai.com/models#suggest)'],
   next: [],
   later: [],

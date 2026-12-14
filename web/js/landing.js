@@ -1,6 +1,7 @@
 // GHOSTKEY — logika landing: chat coba, label kontrak, angka live, inspector, harga + bandingkan,
 // ledger Ghost Credit, cek dompet, daftar bukti, potongan kode developer. Semua fetch gagal dengan tenang.
 import { api, getConfig, clientId, esc, usd, int, compact, copy, toast, chrome, ago, EXPLORER, addrUrl, txUrl } from './common.js';
+import { redactMessages, loadRules } from './redact.js';
 import { mountFees } from './fees.js';
 import { mountChart } from './chart.js';
 
@@ -203,7 +204,7 @@ function setupTry() {
     let answer = '', receipt = null;
     try {
       const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-        body: JSON.stringify({ model: sel.value, messages: hist, clientId: clientId() }) });
+        body: JSON.stringify({ model: sel.value, messages: redactMessages(hist, loadRules()).messages, clientId: clientId() }) });   // penyamaran di browser, sama seperti /app
       if (!r.ok || !r.body) {
         let j = null; try { j = await r.json(); } catch {}
         throw new Error(ERRORS[j?.error] || j?.message || (r.status === 404 ? 'Chat is not available on this server yet.' : `Chat is unavailable right now (HTTP ${r.status}).`));

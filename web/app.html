@@ -203,6 +203,35 @@
   .msg.user .doc-chip { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; margin-bottom: 6px; font: 400 12px var(--font-mono); color: var(--dim); }
   .msg.user .doc-chip .pix { color: var(--mint); flex: none; }
   .msg.user .doc-chip b { color: var(--ink); font-weight: 400; overflow-wrap: anywhere; }
+  /* penyamaran sebelum kirim */
+  .rd-note { width: min(800px, 100%); margin: 0 auto 8px; border: 1px solid var(--line-2); border-left: 3px solid var(--mint); background: #0f1110; padding: 8px 8px 8px 12px; font-size: 13px; line-height: 1.5; color: var(--dim); }
+  .rd-top { display: flex; gap: 10px; align-items: flex-start; }
+  .rd-top > .pix { flex: none; color: var(--mint); margin-top: 3px; }
+  .rd-top b { color: var(--ink); font-weight: 500; }
+  .rd-acts { margin-left: auto; display: flex; gap: 4px; flex: none; }
+  .rd-prev { margin-top: 8px; max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line); padding: 10px 12px; font: 400 13px/1.55 var(--font-mono); color: var(--dim); }
+  .rd-hit del { color: #e8b2aa; text-decoration: line-through; text-decoration-color: var(--bad); }
+  .rd-hit ins { text-decoration: none; color: #101211; background: var(--mint); padding: 0 4px; margin-left: 4px; }
+  .rd-cap { font: 400 10px/1.4 var(--font-pixel); letter-spacing: .05em; text-transform: uppercase; color: var(--faint); margin-bottom: 6px; }
+  .rd-prev .rd-cap:not(:first-child) { margin: 8px 0 0; }
+  .msg.user .rd-prev { margin: 6px 0 0 auto; max-width: min(620px, 100%); }
+  .rd-chip { display: flex; align-items: center; gap: 6px; margin-top: 8px; background: none; border: 0; padding: 0; color: var(--mint); font: 400 10px/1 var(--font-pixel); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
+  .rd-chip:hover { text-decoration: underline; }
+  .rd-btn { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--mint); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .rd-btn.off { color: var(--gold); }
+  .rd-lead { font-size: 13.5px; color: var(--dim); line-height: 1.55; margin-top: 8px; }
+  .rd-master, .rd-kind { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
+  .rd-master { border-color: var(--line-2); margin-top: 4px; }
+  .rd-master input, .rd-kind input { margin-top: 3px; accent-color: var(--mint); }
+  .rd-master b, .rd-kind b { display: block; color: var(--ink); font-weight: 500; font-size: 14px; }
+  .rd-master small, .rd-kind small { display: block; color: var(--faint); font-size: 12px; font-family: var(--font-mono); }
+  .rd-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #rd-box.dim { opacity: .45; }
+  #rd-box .label { margin-top: 10px; display: block; }
+  #rd-custom, .rd-sample { min-height: 0 !important; font: 400 13px/1.5 var(--font-mono) !important; }
+  .rd-bad { font-size: 12px; color: var(--bad); margin-top: 4px; }
+  .rd-out { margin-top: 0; }
+  @media (max-width: 640px) { .rd-kinds { grid-template-columns: 1fr; } .rd-top { flex-wrap: wrap; } .rd-top > .pix { display: none; } .rd-top > span:first-of-type { flex: 1 1 100%; } .rd-acts { margin-left: -8px; } .rd-note { font-size: 12.5px; } }
   .composer .under { width: min(800px, 100%); margin: 8px auto 0; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--faint); }
   .composer .under a { color: var(--dim); }
 
@@ -530,6 +559,7 @@
       <div class="web-note" id="web-note" hidden></div>
       <div class="edit-note" id="edit-note" hidden></div>
       <div class="voice-note" id="voice-note" role="status" aria-live="polite" hidden></div>
+      <div class="rd-note" id="rd-note" aria-live="polite" hidden></div>
       <form id="form" autocomplete="off">
         <button class="att-btn" id="att-btn" type="button" aria-label="Attach a PDF" title="Attach a PDF. Its text is read in this browser."></button>
         <input type="file" id="att-file" accept="application/pdf,.pdf" hidden>
@@ -540,7 +570,7 @@
         <button class="btn" id="send" type="submit">Send</button>
       </form>
       <div class="under">
-        <span>Your wallet, IP and device are removed before this leaves our server.</span>
+        <span>Your wallet, IP and device are removed before this leaves our server. <button class="rd-btn" id="rd-btn" type="button" aria-haspopup="dialog" aria-controls="rd" title="Mask emails, phone numbers, IBANs and 0x addresses in this browser before sending">Masking: on</button></span>
         <a href="/privacy#inspector">See exactly what we send ↗</a>
       </div>
     </div>
@@ -584,6 +614,32 @@
       <button class="btn small ghost" id="pe-del" type="button" hidden>Delete</button>
       <button class="btn small ghost" id="pe-dl" type="button" hidden>Download</button>
       <button class="btn small" id="pe-save" type="submit">Save persona</button>
+    </div>
+  </form>
+</div>
+
+<!-- Aturan penyamaran (hanya di browser ini) -->
+<div class="picker" id="rd" role="dialog" aria-modal="true" aria-labelledby="rd-title">
+  <form class="picker-box pe-box" id="rd-form" autocomplete="off">
+    <div class="pe-h"><h2 id="rd-title">Masking before sending</h2><button class="btn small ghost" id="rd-x" type="button">Close</button></div>
+    <div class="pe-b">
+      <p class="rd-lead">Matches are replaced with placeholders like <code class="inline">[email-1]</code> in this browser, before the request leaves the page. Our server and the model only ever see the placeholders. The same value keeps the same placeholder for the whole chat, so the model can still tell them apart.</p>
+      <label class="rd-master"><input type="checkbox" id="rd-on"><span><b>Mask before sending</b><small>On by default</small></span></label>
+      <div id="rd-box">
+        <div class="label">What to mask</div>
+        <div class="rd-kinds" id="rd-kinds"></div>
+        <label class="label" for="rd-custom">Your own patterns</label>
+        <textarea class="input" id="rd-custom" rows="3" spellcheck="false" placeholder="One per line. Plain text matches any case, e.g. a client's name.&#10;Use /regex/ for patterns, e.g. /ACC-\d{6}/"></textarea>
+        <div class="rd-bad" id="rd-bad" hidden></div>
+      </div>
+      <label class="label" for="rd-sample">Test it</label>
+      <textarea class="input rd-sample" id="rd-sample" rows="2" spellcheck="false" placeholder="Paste a message to try your rules. Nothing here is sent."></textarea>
+      <div class="rd-prev rd-out" id="rd-out" aria-live="polite"></div>
+      <p class="pe-note">Saved in this browser only. Our server never sees these rules or the text they replace. Answers show the placeholders, because that is what the model saw. Voice clips are sent as audio to be transcribed; the transcript is masked when you send it.</p>
+    </div>
+    <div class="pe-f">
+      <button class="btn small ghost" id="rd-reset" type="button">Reset to defaults</button>
+      <button class="btn small" id="rd-save" type="submit">Save rules</button>
     </div>
   </form>
 </div>

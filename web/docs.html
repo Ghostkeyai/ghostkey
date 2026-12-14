@@ -51,7 +51,7 @@
     <div class="wrap side-layout">
       <nav class="side-nav" id="toc" aria-label="On this page">
         <a href="#quickstart">Quickstart</a><a href="#auth">API keys</a><a href="#endpoints">Endpoints</a><a href="#models">Models</a>
-        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#voice">Voice</a><a href="#suggest">Suggest a model</a><a href="#history">History</a><a href="#telegram">Telegram</a>
+        <a href="#billing">Billing</a><a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#privacy-how">Privacy</a><a href="#teams">Teams</a><a href="#images">Images</a><a href="#voice">Voice</a><a href="#masking">Masking</a><a href="#suggest">Suggest a model</a><a href="#history">History</a><a href="#telegram">Telegram</a>
         <a href="#ghost-credit">Ghost Credit</a><a href="#terms">Terms</a><a href="#privacy">Privacy policy</a>
       </nav>
       <div class="doc">
@@ -187,6 +187,16 @@
   -H "Authorization: Bearer $GHOSTKEY_KEY" \
   -F file=@note.wav -F language=en
 # → { "text": "…", "duration": 7.4, "model": "google/gemini-3.1-flash-lite", "ghostkey_receipt": { … } }</code></pre>
+        </section>
+
+        <section id="masking">
+          <h2>Masking before sending</h2>
+          <p>In the chat (and the try box on the home page), your browser replaces personal data with placeholders before the request leaves the page. Our server, OpenRouter and the model only see the placeholders. It is on by default; the <b>Masking</b> link under the message box opens the rules.</p>
+          <p><b>What it masks by default.</b> Emails, phone numbers, IBANs (only ones that pass the IBAN checksum), any <code class="inline">0x</code> address of 40 hex characters, and the wallet you signed in with, which becomes <code class="inline">[my-wallet]</code>. Dates, prices, token amounts and transaction hashes are left alone.</p>
+          <p><b>Placeholders stay consistent.</b> The same value gets the same placeholder for the whole chat, so <code class="inline">[email-1]</code> and <code class="inline">[email-2]</code> stay two different people. Answers show the placeholders, because that is what the model saw.</p>
+          <p><b>Your own patterns.</b> One per line: plain text matches any case, <code class="inline">/regex/</code> for patterns. Matches become <code class="inline">[redacted-1]</code>, <code class="inline">[redacted-2]</code>. Rules are saved in your browser only (in ghost mode, for that chat only) and never reach our server.</p>
+          <p><b>Check it.</b> A preview above the message box shows the exact text that will be sent, every match struck through. After sending, "N masked before sending" under your message shows it again, and <b>What we sent</b> on the answer shows the request as it left our server.</p>
+          <p><b>Limits.</b> Masking catches patterns, not meaning: names and plain-language details still go through. Voice clips are sent as audio to be transcribed; the transcript is masked when you send it. Image prompts and the API are not masked; API callers control their own requests.</p>
         </section>
 
         <section id="suggest">
